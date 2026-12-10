@@ -19,6 +19,10 @@ export async function moveSession(id: SessionId, groupId: GroupId | null): Promi
   await window.api.sessions.move(id, groupId);
 }
 
+export async function renameSession(id: SessionId, name: string | null): Promise<void> {
+  await window.api.sessions.rename(id, name);
+}
+
 export async function setGroupCollapsed(group: Group, collapsed: boolean): Promise<void> {
   await window.api.groups.setCollapsed(group.id, collapsed);
 }

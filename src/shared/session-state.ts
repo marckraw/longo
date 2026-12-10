@@ -6,9 +6,12 @@
 // a spinner while it works, "✳" while it waits) is believed about whether it
 // is working. Its output is not, because it redraws while it waits: a dot
 // beside a pending command blinks for as long as a permission prompt is open.
+// What it is waiting for is read off its screen: a prompt, an error, or nothing.
 // Agents that say nothing in the title are judged by their output alone.
 
 export type SessionState = 'idle' | 'working' | 'needs-you' | 'done' | 'failed';
+
+export type TitleActivity = 'working' | 'waiting';
 
 export interface SessionStatus {
   state: SessionState;
@@ -18,17 +21,19 @@ export interface SessionStatus {
   agent: boolean;
   /** The agent's title for its conversation, or '' */
   topic: string;
-  /** What the agent is asking, when it needs you and said so */
+  /** What the agent is asking when it needs you, or what went wrong when it failed, if it said */
   message: string;
   lastOutputAt: number;
   lastInputAt: number;
   /** What the title last said the program is doing, or null if it does not say */
   titleSays: TitleActivity | null;
+  /** When the title last changed what it says */
+  titleAt: number;
   /** True while the screen shows a prompt that is waiting for an answer */
   asking: boolean;
+  /** The error the last turn on screen ended with, or '' */
+  error: string;
 }
-
-export type TitleActivity = 'working' | 'waiting';
 
 export type SessionSignal =
   /** The foreground program changed; `foreground` is its name */
@@ -37,8 +42,8 @@ export type SessionSignal =
   | { type: 'title'; title: string }
   /** The running program sent a notification, with its text if it gave one */
   | { type: 'notification'; message: string }
-  /** A prompt waiting for an answer appeared on the screen, or went away */
-  | { type: 'asking'; asking: boolean }
+  /** What the screen shows now that output has paused. See session-screen.ts. */
+  | { type: 'screen'; asking: boolean; error: string }
   /** The session printed something */
   | { type: 'output' }
   /** You typed into the session */
@@ -52,6 +57,10 @@ const AGENT_PROGRAMS = new Set(['claude', 'codex', 'gemini', 'opencode', 'aider'
 const ECHO_WINDOW_MS = 500;
 /** An agent that has printed nothing for this long has stopped working. */
 const QUIET_AFTER_MS = 2500;
+/** How long to wait for the screen to say what a waiting agent is waiting for. */
+const SCREEN_WAIT_MS = 1000;
+/** What a row says when its agent ended in the middle of a turn. */
+export const STOPPED_MESSAGE = 'Stopped while it was working';
 
 export function isAgentProgram(foreground: string): boolean {
   return AGENT_PROGRAMS.has(foreground.toLocaleLowerCase());
@@ -67,7 +76,9 @@ export function initialStatus(now: number): SessionStatus {
     lastOutputAt: 0,
     lastInputAt: 0,
     titleSays: null,
+    titleAt: 0,
     asking: false,
+    error: '',
   };
 }
 
@@ -92,19 +103,6 @@ export function activityFromTitle(title: string): TitleActivity | null {
   return spinning ? 'working' : null;
 }
 
-/** How many of the last lines on screen are looked at for a prompt's footer. */
-export const ASKING_LINES = 2;
-
-/**
- * True if the bottom of the screen is a prompt waiting for an answer. Claude
- * Code's prompts (permission, a question, a plan to approve) all end in a line
- * of key hints that offers "esc to cancel". `bottomLines` are the last
- * non-empty lines on screen.
- */
-export function screenAsks(bottomLines: ReadonlyArray<string>): boolean {
-  return bottomLines.slice(0, ASKING_LINES).some((line) => /\besc to cancel\b/i.test(line));
-}
-
 /** A notice that the agent has finished and is waiting for the next prompt is not a question. */
 function isIdleNotice(message: string): boolean {
   return /waiting for your input/i.test(message);
@@ -120,11 +118,147 @@ export function topicFromTitle(title: string): string {
   return match?.groups?.['rest'] ?? trimmed;
 }
 
-function enter(status: SessionStatus, state: SessionState, now: number): SessionStatus {
+function enter(
+  status: SessionStatus,
+  state: SessionState,
+  now: number,
+  message = '',
+): SessionStatus {
   if (status.state === state) {
+    return status.message === message ? status : { ...status, message };
+  }
+  return { ...status, state, since: now, message };
+}
+
+/** The state of an agent that is waiting, from what its screen shows. */
+function atRest(status: SessionStatus, now: number): SessionStatus {
+  if (status.asking) {
+    // A notification may already have said what is wanted; keep its words.
+    return enter(status, 'needs-you', now, status.state === 'needs-you' ? status.message : '');
+  }
+  if (status.error !== '') {
+    return enter(status, 'failed', now, status.error);
+  }
+  return enter(status, 'done', now);
+}
+
+function onForeground(status: SessionStatus, foreground: string, now: number): SessionStatus {
+  const agent = isAgentProgram(foreground);
+  if (agent === status.agent) {
     return status;
   }
-  return { ...status, state, since: now, message: state === 'needs-you' ? status.message : '' };
+  if (!agent) {
+    const left = { ...status, agent, topic: '', titleSays: null };
+    // An agent clears its title when it exits. One that went with its spinner
+    // still standing was killed or crashed in the middle of a turn.
+    return status.titleSays === 'working'
+      ? { ...left, state: 'failed', since: now, message: STOPPED_MESSAGE }
+      : { ...left, state: 'idle', since: now, message: '' };
+  }
+  // The title and the screen may already have said what the agent is doing.
+  // One that has said nothing has just started, and is ready and waiting.
+  const started = { ...status, agent, state: 'idle' as const, message: '' };
+  return status.titleSays === 'working' ? enter(started, 'working', now) : atRest(started, now);
+}
+
+function onTitle(status: SessionStatus, title: string, now: number): SessionStatus {
+  const titleSays = activityFromTitle(title);
+  // An agent that is working keeps its spinner in the title, and clears the
+  // title when it exits. Any other title in between is somebody else's: most
+  // likely the shell's, back at its prompt because the agent has just died.
+  // The spinner is left standing, so that its end is seen for what it was.
+  if (status.agent && status.titleSays === 'working' && titleSays === null && title.trim() !== '') {
+    return status;
+  }
+  const topic = status.agent ? topicFromTitle(title) : status.topic;
+  if (titleSays === status.titleSays && topic === status.topic) {
+    return status;
+  }
+  const titled = {
+    ...status,
+    topic,
+    titleSays,
+    titleAt: titleSays === status.titleSays ? status.titleAt : now,
+  };
+  if (titleSays !== 'working') {
+    // Waiting, but for what? The screen says, a moment from now.
+    return titled;
+  }
+  // What the screen showed belongs to the turn before this one.
+  const fresh = { ...titled, asking: false, error: '' };
+  return status.agent ? enter(fresh, 'working', now) : fresh;
+}
+
+function onScreen(
+  status: SessionStatus,
+  screen: { asking: boolean; error: string },
+  now: number,
+): SessionStatus {
+  // A working agent's output can happen to look like a prompt or an error.
+  if (status.titleSays === 'working') {
+    return status;
+  }
+  const settling = status.state === 'working' && status.titleSays === 'waiting';
+  if (status.asking === screen.asking && status.error === screen.error && !settling) {
+    return status;
+  }
+  const seen = { ...status, asking: screen.asking, error: screen.error };
+  if (!status.agent) {
+    // Remembered, so an agent that is noticed a moment after it starts is placed right.
+    return seen;
+  }
+  if (status.titleSays === null) {
+    // An agent that says nothing in its title: only a prompt is read off its screen.
+    if (screen.asking) {
+      return atRest(seen, now);
+    }
+    return status.asking && status.state === 'needs-you' ? enter(seen, 'done', now) : seen;
+  }
+  // Asked by a notification, with no prompt we recognise: the screen cannot say it is over.
+  if (status.state === 'needs-you' && !status.asking && !screen.asking) {
+    return seen;
+  }
+  return atRest(seen, now);
+}
+
+function onOutput(status: SessionStatus, now: number): SessionStatus {
+  const printed = { ...status, lastOutputAt: now };
+  // An agent whose title says what it is doing redraws while it waits, so its
+  // output says nothing more.
+  if (!status.agent || status.titleSays !== null) {
+    return printed;
+  }
+  if (now - status.lastInputAt < ECHO_WINDOW_MS) {
+    return printed;
+  }
+  // A question stays a question while the agent redraws around it.
+  if (status.state === 'needs-you') {
+    return printed;
+  }
+  return enter(printed, 'working', now);
+}
+
+function onInput(status: SessionStatus, now: number): SessionStatus {
+  const typed = { ...status, lastInputAt: now };
+  // Typing at the shell an agent died in is taking note of it.
+  if (status.state === 'failed' && !status.agent) {
+    return enter(typed, 'idle', now);
+  }
+  // Answering ends "needs you", but moving around inside a prompt that is
+  // still on screen is not an answer yet.
+  return status.state === 'needs-you' && !status.asking ? enter(typed, 'done', now) : typed;
+}
+
+function onTick(status: SessionStatus, now: number): SessionStatus {
+  if (status.state !== 'working' || status.titleSays === 'working') {
+    return status;
+  }
+  if (status.titleSays === 'waiting') {
+    // The screen never said what the agent is waiting for, so: nothing.
+    return now - status.titleAt >= SCREEN_WAIT_MS ? atRest(status, now) : status;
+  }
+  // Going quiet ends the work of an agent that does not say so itself.
+  return now - status.lastOutputAt >= QUIET_AFTER_MS ? enter(status, 'done', now) : status;
 }
 
 export function reduceStatus(
@@ -133,87 +267,24 @@ export function reduceStatus(
   now: number,
 ): SessionStatus {
   switch (signal.type) {
-    case 'foreground': {
-      const agent = isAgentProgram(signal.foreground);
-      if (agent === status.agent) {
-        return status;
-      }
-      const next = { ...status, agent, topic: agent ? status.topic : '', message: '' };
-      if (!agent) {
-        return { ...next, state: 'idle', since: now };
-      }
-      // The title and the screen may already have said what the agent is doing.
-      // One that has said nothing has just started, and is ready and waiting.
-      if (status.titleSays === 'working') {
-        return { ...next, state: 'working', since: now };
-      }
-      return { ...next, state: status.asking ? 'needs-you' : 'done', since: now };
-    }
-    case 'title': {
-      const titleSays = activityFromTitle(signal.title);
-      if (!status.agent) {
-        // Remembered, so an agent that is noticed a moment after it starts is placed right.
-        return status.titleSays === titleSays ? status : { ...status, titleSays };
-      }
-      const titled = { ...status, titleSays, topic: topicFromTitle(signal.title) };
-      if (titleSays === 'working') {
-        return enter(titled, 'working', now);
-      }
-      if (titleSays === 'waiting' && status.state !== 'needs-you') {
-        return enter(titled, status.asking ? 'needs-you' : 'done', now);
-      }
-      return titled;
-    }
-    case 'asking': {
-      if (status.asking === signal.asking) {
-        return status;
-      }
-      const seen = { ...status, asking: signal.asking };
-      // A working agent's output can happen to end in the same words as a prompt.
-      if (!status.agent || status.titleSays === 'working') {
-        return seen;
-      }
-      if (signal.asking) {
-        return enter(seen, 'needs-you', now);
-      }
-      return status.state === 'needs-you' ? enter(seen, 'done', now) : seen;
-    }
+    case 'foreground':
+      return onForeground(status, signal.foreground, now);
+    case 'title':
+      return onTitle(status, signal.title, now);
+    case 'screen':
+      return onScreen(status, signal, now);
     case 'notification': {
       const message = signal.message.trim();
       if (!status.agent || isIdleNotice(message)) {
         return status;
       }
-      const since = status.state === 'needs-you' ? status.since : now;
-      return { ...status, state: 'needs-you', since, message };
+      return enter(status, 'needs-you', now, message);
     }
-    case 'input': {
-      const typed = { ...status, lastInputAt: now };
-      // Answering ends "needs you", but moving around inside a prompt that is
-      // still on screen is not an answer yet.
-      return status.state === 'needs-you' && !status.asking ? enter(typed, 'done', now) : typed;
-    }
-    case 'output': {
-      const printed = { ...status, lastOutputAt: now };
-      // An agent whose title says what it is doing redraws while it waits, so its
-      // output says nothing more.
-      if (!status.agent || status.titleSays !== null) {
-        return printed;
-      }
-      if (now - status.lastInputAt < ECHO_WINDOW_MS) {
-        return printed;
-      }
-      // A question stays a question while the agent redraws around it.
-      if (status.state === 'needs-you') {
-        return printed;
-      }
-      return enter(printed, 'working', now);
-    }
-    case 'tick': {
-      // Going quiet only ends the work of an agent that does not say so itself.
-      if (status.state !== 'working' || status.titleSays === 'working') {
-        return status;
-      }
-      return now - status.lastOutputAt >= QUIET_AFTER_MS ? enter(status, 'done', now) : status;
-    }
+    case 'input':
+      return onInput(status, now);
+    case 'output':
+      return onOutput(status, now);
+    case 'tick':
+      return onTick(status, now);
   }
 }

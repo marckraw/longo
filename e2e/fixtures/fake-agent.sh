@@ -5,6 +5,8 @@
 #
 #   fake-agent.sh prompt   asks with a prompt on screen, as a permission prompt does
 #   fake-agent.sh notify   asks with a notification only
+#   fake-agent.sh fail     ends its turn with an error, as a refused request does
+#   fake-agent.sh die      is killed in the middle of a turn
 #
 # Each time it waits, one keypress moves it on.
 
@@ -43,6 +45,31 @@ printf '\033[?1004h'
 echo 'Fake agent is working…'
 # Long enough for the app to notice which program is running.
 work 5
+
+# The screen at rest: the transcript, then the box to type in between two rules.
+rest() {
+  local rule
+  rule=$(printf '─%.0s' {1..60})
+  printf '\n%s\n\n%s\n❯ \n%s\n  fake-agent\n' "$1" "$rule" "$rule"
+}
+
+if [ "$1" = die ]; then
+  # No goodbye: the spinner is still in the title when the process is gone.
+  kill -9 $$
+fi
+
+if [ "$1" = fail ]; then
+  title '✳ Fake task'
+  rest '∷ API Error: 400 The fake request was made to fail.'
+  wait_for_key
+  echo 'Trying again…'
+  work 2
+  title '✳ Fake task'
+  rest '⏺ Done this time.'
+  wait_for_key
+  title ''
+  exit 0
+fi
 
 title '✳ Fake task'
 if [ "$1" = notify ]; then

@@ -11,6 +11,7 @@ import {
   groupIdOrNullSchema,
   groupInputSchema,
   sessionIdSchema,
+  sessionNameInputSchema,
   sessionIdsSchema,
   terminalSizeOrNullSchema,
   terminalSizeSchema,
@@ -92,6 +93,9 @@ export function registerIpc(parts: IpcParts): void {
   });
   ipcMain.handle(channels.sessionMove, (_event, id: unknown, groupId: unknown) => {
     sessions.move(sessionIdSchema.parse(id), knownGroup(groupIdOrNullSchema.parse(groupId)));
+  });
+  ipcMain.handle(channels.sessionRename, (_event, id: unknown, name: unknown) => {
+    sessions.rename(sessionIdSchema.parse(id), sessionNameInputSchema.parse(name));
   });
   ipcMain.on(channels.sessionWrite, (_event, id: unknown, data: unknown) => {
     sessions.write(sessionIdSchema.parse(id), textSchema.parse(data));

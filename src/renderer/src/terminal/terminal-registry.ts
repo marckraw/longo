@@ -5,7 +5,8 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
-import { ASKING_LINES, screenAsks } from '@shared/session-state.ts';
+import { readScreen } from '@shared/session-screen.ts';
+import type { ScreenReading } from '@shared/session-screen.ts';
 import type { SessionSignal } from '@shared/session-state.ts';
 import type { Appearance, SessionId } from '@shared/types.ts';
 import { terminalTheme } from './terminal-theme.ts';
@@ -17,10 +18,12 @@ interface Entry {
   element: HTMLDivElement;
   opened: boolean;
   lastOutputSignal: number;
-  /** Whether the screen showed a prompt waiting for an answer when it was last looked at */
-  asking: boolean;
+  /** What the screen showed when it was last reported */
+  reading: ScreenReading;
+  /** True if the title has changed since the screen was last reported */
+  titleChanged: boolean;
   /** The pending look at the screen, if output has arrived since the last one */
-  askingCheck: ReturnType<typeof setTimeout> | null;
+  screenCheck: ReturnType<typeof setTimeout> | null;
 }
 
 export interface TerminalHooks {
@@ -32,8 +35,8 @@ export interface TerminalHooks {
 const FONT = "'JetBrains Mono Variable', ui-monospace, monospace";
 /** How often, at most, output is reported as a sign of work. */
 const OUTPUT_SIGNAL_MS = 250;
-/** How long output has to pause before the screen is read for a prompt. */
-const ASKING_CHECK_MS = 120;
+/** How long output has to pause before the screen is read. */
+const SCREEN_CHECK_MS = 120;
 /** What a terminal sends when it gains or loses focus, for programs that ask to be told. */
 const FOCUS_REPORTS = new Set(['\u001B[I', '\u001B[O']);
 
@@ -71,6 +74,19 @@ function create(id: SessionId): Entry {
   });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
+  const element = document.createElement('div');
+  element.className = 'size-full';
+  const entry: Entry = {
+    terminal,
+    fit,
+    element,
+    opened: false,
+    lastOutputSignal: 0,
+    reading: { asking: false, error: '' },
+    titleChanged: false,
+    screenCheck: null,
+  };
+  entries.set(id, entry);
 
   terminal.onData((data) => {
     hooks?.write(id, data);
@@ -80,7 +96,10 @@ function create(id: SessionId): Entry {
     }
   });
   terminal.onResize(({ cols, rows }) => hooks?.resize(id, cols, rows));
-  terminal.onTitleChange((title) => hooks?.signal(id, { type: 'title', title }));
+  terminal.onTitleChange((title) => {
+    entry.titleChanged = true;
+    hooks?.signal(id, { type: 'title', title });
+  });
   terminal.onBell(() => hooks?.signal(id, { type: 'notification', message: '' }));
   // OSC 9 is a notification, except "9;4", which reports progress and is not a question.
   terminal.parser.registerOscHandler(9, (payload) => {
@@ -106,18 +125,6 @@ function create(id: SessionId): Entry {
     return false;
   });
 
-  const element = document.createElement('div');
-  element.className = 'size-full';
-  const entry: Entry = {
-    terminal,
-    fit,
-    element,
-    opened: false,
-    lastOutputSignal: 0,
-    asking: false,
-    askingCheck: null,
-  };
-  entries.set(id, entry);
   return entry;
 }
 
@@ -125,41 +132,41 @@ function entryFor(id: SessionId): Entry {
   return entries.get(id) ?? create(id);
 }
 
-/** The last non-empty lines on a terminal's screen, bottom one first. */
-function bottomLines(terminal: Terminal, count: number): Array<string> {
+/** A terminal's screen from top to bottom, one string per row. */
+function screenRows(terminal: Terminal): Array<string> {
   const buffer = terminal.buffer.active;
-  const lines: Array<string> = [];
-  for (let row = buffer.baseY + terminal.rows - 1; row >= buffer.baseY; row -= 1) {
-    const text = buffer.getLine(row)?.translateToString(true).trim() ?? '';
-    if (text !== '') {
-      lines.push(text);
-    }
-    if (lines.length === count) {
-      break;
-    }
-  }
-  return lines;
+  return Array.from(
+    { length: terminal.rows },
+    (_unused, row) => buffer.getLine(buffer.baseY + row)?.translateToString(true) ?? '',
+  );
 }
 
-/** Looks at the screen once output pauses, and says so if a prompt has appeared or gone. */
-function checkAskingSoon(id: SessionId, entry: Entry): void {
-  if (entry.askingCheck !== null) {
-    clearTimeout(entry.askingCheck);
+/**
+ * Reads the screen once output pauses, and reports what it shows if that has
+ * changed. It is reported again after every title change, because the title
+ * is how an agent says a turn has ended, and a turn can end the way the last did.
+ */
+function readScreenSoon(id: SessionId, entry: Entry): void {
+  if (entry.screenCheck !== null) {
+    clearTimeout(entry.screenCheck);
   }
-  entry.askingCheck = setTimeout(() => {
-    entry.askingCheck = null;
-    const asking = screenAsks(bottomLines(entry.terminal, ASKING_LINES));
-    if (asking !== entry.asking) {
-      entry.asking = asking;
-      hooks?.signal(id, { type: 'asking', asking });
+  entry.screenCheck = setTimeout(() => {
+    entry.screenCheck = null;
+    const reading = readScreen(screenRows(entry.terminal));
+    const changed =
+      reading.asking !== entry.reading.asking || reading.error !== entry.reading.error;
+    if (changed || entry.titleChanged) {
+      entry.reading = reading;
+      entry.titleChanged = false;
+      hooks?.signal(id, { type: 'screen', ...reading });
     }
-  }, ASKING_CHECK_MS);
+  }, SCREEN_CHECK_MS);
 }
 
 /** Feeds a session's output to its terminal, on screen or not. */
 export function writeToTerminal(id: SessionId, data: string): void {
   const entry = entryFor(id);
-  entry.terminal.write(data, () => checkAskingSoon(id, entry));
+  entry.terminal.write(data, () => readScreenSoon(id, entry));
   const now = Date.now();
   if (now - entry.lastOutputSignal >= OUTPUT_SIGNAL_MS) {
     entry.lastOutputSignal = now;
@@ -211,8 +218,8 @@ export function keepOnlyTerminals(ids: ReadonlyArray<SessionId>): void {
     if (alive.has(id)) {
       continue;
     }
-    if (entry.askingCheck !== null) {
-      clearTimeout(entry.askingCheck);
+    if (entry.screenCheck !== null) {
+      clearTimeout(entry.screenCheck);
     }
     entry.terminal.dispose();
     entry.element.remove();

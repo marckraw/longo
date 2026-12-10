@@ -21,6 +21,8 @@ interface Store {
   selectedId: SessionId | null;
   statuses: Record<SessionId, SessionStatus>;
   dialog: OpenDialog;
+  /** The session whose name is being typed in its row, or null */
+  renamingId: SessionId | null;
   sidebarOpen: boolean;
   /** The clock the rows read, so "2 min" stays current */
   now: number;
@@ -42,6 +44,7 @@ interface Store {
   pinStatus: (id: SessionId, status: SessionStatus) => void;
   tick: (now: number) => void;
   openDialog: (dialog: OpenDialog) => void;
+  setRenaming: (id: SessionId | null) => void;
   toggleSidebar: () => void;
   setDrag: (drag: Store['drag']) => void;
 }
@@ -70,6 +73,7 @@ export const useAppStore = create<Store>((set, get) => ({
   selectedId: null,
   statuses: {},
   dialog: null,
+  renamingId: null,
   sidebarOpen: true,
   now: Date.now(),
   pendingId: null,
@@ -132,6 +136,7 @@ export const useAppStore = create<Store>((set, get) => ({
   },
 
   openDialog: (dialog) => set({ dialog }),
+  setRenaming: (renamingId) => set({ renamingId }),
   toggleSidebar: () => set({ sidebarOpen: !get().sidebarOpen }),
   setDrag: (drag) => set({ drag }),
 }));

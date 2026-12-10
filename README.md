@@ -67,13 +67,17 @@ works that out from what the agent sends to the terminal, in `src/shared/session
   while it waits.
 - **Needs you** is a prompt on screen (the last lines end in key hints offering
   "esc to cancel"), or a notification from the agent (a bell, OSC 9 or OSC 777).
-- **Done** is waiting with no question open.
+- **Failed** is a turn whose last line in the transcript is an "API Error", or an
+  agent that ended with its spinner still up: one that exits properly clears its
+  title first.
+- **Done** is waiting with no question open and no error.
 
 An agent that puts nothing in the title is judged by its output: printing means
 working, 2.5 seconds of silence means done.
 
-The tests replay recordings of what Claude Code really sent
-(`session-state.recordings.ts`), and the QA run drives a stand-in agent
+The screen is read in `src/shared/session-screen.ts`. The tests replay recordings of
+what Claude Code really sent (`session-state.recordings.ts`) and read screens it
+really drew (`session-screen.screens.ts`), and the QA run drives a stand-in agent
 (`e2e/fixtures/fake-agent.sh`) through a real shell in the real app. Both are tied to
 how Claude Code behaves today, so a change there shows up as a failing test.
 

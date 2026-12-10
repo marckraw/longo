@@ -56,6 +56,7 @@ const api: AppApi = {
     close: (id) => tell(channels.sessionClose, id),
     closeMany: (ids) => tell(channels.sessionCloseMany, ids),
     move: (id, groupId) => tell(channels.sessionMove, id, groupId),
+    rename: (id, name) => tell(channels.sessionRename, id, name),
     write: (id, data) => {
       ipcRenderer.send(channels.sessionWrite, id, data);
     },

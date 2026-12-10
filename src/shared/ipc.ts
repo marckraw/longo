@@ -32,6 +32,8 @@ export interface AppApi {
     close: (id: SessionId) => Promise<void>;
     closeMany: (ids: Array<SessionId>) => Promise<void>;
     move: (id: SessionId, groupId: GroupId | null) => Promise<void>;
+    /** Gives a session a name that stays. Null, or an empty name, goes back to the automatic one. */
+    rename: (id: SessionId, name: string | null) => Promise<void>;
     write: (id: SessionId, data: string) => void;
     resize: (id: SessionId, size: TerminalSize) => void;
     onData: (listener: (id: SessionId, data: string) => void) => Unsubscribe;
@@ -67,6 +69,7 @@ export const channels = {
   sessionClose: 'session:close',
   sessionCloseMany: 'session:close-many',
   sessionMove: 'session:move',
+  sessionRename: 'session:rename',
   sessionWrite: 'session:write',
   sessionResize: 'session:resize',
   sessionData: 'session:data',

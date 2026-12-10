@@ -24,12 +24,26 @@ export function shortFolder(folder: string, home: string): string {
   return folder.startsWith(`${home}/`) ? `~${folder.slice(home.length)}` : folder;
 }
 
-/** An agent session is named for its topic, a shell session for what it is running. */
-export function sessionName(info: SessionInfo, status: SessionStatus): string {
+/** The longest name a session can be given. */
+export const SESSION_NAME_MAX = 60;
+
+/** A name as typed, made fit to keep: null if nothing is left of it. */
+export function tidySessionName(typed: string): string | null {
+  const tidy = typed.replaceAll(/\s+/g, ' ').trim().slice(0, SESSION_NAME_MAX).trim();
+  return tidy === '' ? null : tidy;
+}
+
+/** The name a session has when you have not given it one: its topic, or what it is running. */
+export function automaticSessionName(info: SessionInfo, status: SessionStatus): string {
   if (status.agent && status.topic !== '') {
     return status.topic;
   }
   return info.foreground === '' ? info.shellName : info.foreground;
+}
+
+/** A name you gave a session stays. Otherwise it is named automatically. */
+export function sessionName(info: SessionInfo, status: SessionStatus): string {
+  return info.givenName ?? automaticSessionName(info, status);
 }
 
 export function sessionDetail(
@@ -39,17 +53,19 @@ export function sessionDetail(
   home: string,
 ): string {
   const folder = shortFolder(info.cwd, home);
+  const elapsed = now - status.since;
+  // An agent that died leaves its shell behind, and the row keeps saying so.
+  if (status.state === 'failed') {
+    return status.message === '' ? `Stopped ${duration(elapsed)} ago` : status.message;
+  }
   if (!status.agent) {
     return info.foreground === info.shellName ? `Idle in ${folder}` : `Running in ${folder}`;
   }
-  const elapsed = now - status.since;
   switch (status.state) {
     case 'working':
       return `Working, ${duration(elapsed)}`;
     case 'needs-you':
       return status.message === '' ? 'Waiting for your answer' : status.message;
-    case 'failed':
-      return `Stopped ${duration(elapsed)} ago`;
     case 'done':
     case 'idle':
       // An agent that has not printed anything yet has only just started.

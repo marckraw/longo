@@ -4,11 +4,16 @@ import {
   initialStatus,
   isAgentProgram,
   reduceStatus,
-  screenAsks,
+  STOPPED_MESSAGE,
   topicFromTitle,
 } from './session-state.ts';
 import type { SessionSignal, SessionState, SessionStatus } from './session-state.ts';
-import { finishedTurn, permissionPrompt, questionDialog } from './session-state.recordings.ts';
+import {
+  failedRequest,
+  finishedTurn,
+  permissionPrompt,
+  questionDialog,
+} from './session-state.recordings.ts';
 import type { Recording } from './session-state.recordings.ts';
 
 function run(signals: Array<[number, SessionSignal]>, from: SessionStatus = initialStatus(0)) {
@@ -130,18 +135,26 @@ describe('reduceStatus, played what Claude Code really sent', () => {
     expect(seen.find(({ at }) => at > 9000)?.status.since).toBeLessThan(3000);
   });
 
-  it('needs you from the notification alone when the prompt is not recognised on screen', () => {
+  it('needs you while a question is open, before any notification says so', () => {
     const seen = replay(questionDialog);
-    // The title says it stopped working at 4 s; nothing says why until 10 s.
-    expect(statesBetween(seen, 4100, 9900)).toEqual(['done']);
-    expect(statesBetween(seen, 10_001, 59_000)).toEqual(['needs-you']);
+    // The question opens at 4 s. The notification only comes at 10 s.
+    expect(statesBetween(seen, 4200, 59_000)).toEqual(['needs-you']);
+    expect(seen.at(-1)?.status.state).toBe('done');
   });
 
   it('is done the moment a turn finishes, and a later redraw does not restart it', () => {
     const seen = replay(finishedTurn);
     expect(statesBetween(seen, 1200, 2700)).toEqual(['working']);
-    expect(statesBetween(seen, 2800, 50_000)).toEqual(['done']);
+    expect(statesBetween(seen, 3000, 50_000)).toEqual(['done']);
     expect(seen.find(({ at }) => at > 40_000)?.status.since).toBeLessThan(3000);
+  });
+
+  it('has failed when the request is refused, and says with what', () => {
+    const seen = replay(failedRequest);
+    expect(statesBetween(seen, 5000, 40_000)).toEqual(['failed']);
+    expect(seen.find(({ at }) => at > 5000)?.status.message).toBe(
+      'API Error: 400 Probe: this request was made to fail.',
+    );
   });
 });
 
@@ -150,46 +163,132 @@ describe('reduceStatus, with an agent that says what it is doing in the title', 
     agentStarted,
     [2000, { type: 'title', title: '◐ Fix the build' }],
   ];
+  const waiting: Array<[number, SessionSignal]> = [
+    ...working,
+    [3000, { type: 'title', title: '✳ Fix the build' }],
+  ];
+  const nothingOnScreen: SessionSignal = { type: 'screen', asking: false, error: '' };
+  const promptOnScreen: SessionSignal = { type: 'screen', asking: true, error: '' };
+  const errorOnScreen: SessionSignal = { type: 'screen', asking: false, error: 'API Error: 529' };
 
   it('keeps working through a long silence', () => {
     expect(run([...working, [60_000, { type: 'tick' }]]).state).toBe('working');
   });
 
+  it('waits for the screen before saying what a stopped agent is waiting for', () => {
+    expect(run(waiting).state).toBe('working');
+    expect(run([...waiting, [3100, nothingOnScreen]])).toMatchObject({
+      state: 'done',
+      since: 3100,
+    });
+    expect(run([...waiting, [3100, promptOnScreen]]).state).toBe('needs-you');
+    expect(run([...waiting, [3100, errorOnScreen]])).toMatchObject({
+      state: 'failed',
+      message: 'API Error: 529',
+    });
+  });
+
+  it('is done after a second if the screen never says anything', () => {
+    expect(run([...waiting, [3500, { type: 'tick' }]]).state).toBe('working');
+    expect(run([...waiting, [4000, { type: 'tick' }]]).state).toBe('done');
+  });
+
   it('stays in a prompt while you move around inside it, and leaves when it closes', () => {
-    const asking = run([
-      ...working,
-      [3000, { type: 'title', title: '✳ Fix the build' }],
-      [3100, { type: 'asking', asking: true }],
-      [5000, { type: 'input' }],
-    ]);
+    const asking = run([...waiting, [3100, promptOnScreen], [5000, { type: 'input' }]]);
     expect(asking.state).toBe('needs-you');
 
     const answered = run([[6000, { type: 'title', title: '◑ Fix the build' }]], asking);
     expect(answered.state).toBe('working');
 
-    const cancelled = run([[6000, { type: 'asking', asking: false }]], asking);
+    const cancelled = run([[6000, nothingOnScreen]], asking);
     expect(cancelled.state).toBe('done');
   });
 
-  it('does not take a working agent whose output ends like a prompt for a question', () => {
-    expect(run([...working, [3000, { type: 'asking', asking: true }]]).state).toBe('working');
+  it('does not read the screen of a working agent', () => {
+    expect(run([...working, [3000, promptOnScreen]]).state).toBe('working');
+    expect(run([...working, [3000, errorOnScreen]]).state).toBe('working');
+  });
+
+  it('leaves a failure behind when the next turn starts, even one that fails the same way', () => {
+    const failed = run([...waiting, [3100, errorOnScreen]]);
+    const retried = run([[9000, { type: 'title', title: '◐ Fix the build' }]], failed);
+    expect(retried).toMatchObject({ state: 'working', message: '', error: '' });
+
+    const failedAgain = run(
+      [
+        [12_000, { type: 'title', title: '✳ Fix the build' }],
+        [12_100, errorOnScreen],
+      ],
+      retried,
+    );
+    expect(failedAgain).toMatchObject({ state: 'failed', since: 12_100 });
+  });
+
+  it('needs you from a notification alone, when the prompt is one it cannot recognise', () => {
+    const asked = run([
+      ...waiting,
+      [3100, nothingOnScreen],
+      [9000, { type: 'notification', message: 'Claude needs your permission' }],
+      [9100, nothingOnScreen],
+    ]);
+    expect(asked).toMatchObject({ state: 'needs-you', message: 'Claude needs your permission' });
+    expect(run([[9500, { type: 'input' }]], asked).state).toBe('done');
   });
 
   it('is not asked anything by a notice that the agent is waiting for the next prompt', () => {
     const idle = run([
-      ...working,
-      [3000, { type: 'title', title: '✳ Fix the build' }],
+      ...waiting,
+      [3100, nothingOnScreen],
       [63_000, { type: 'notification', message: 'Claude is waiting for your input' }],
     ]);
     expect(idle.state).toBe('done');
   });
 
-  it('places an agent that was already working when it was noticed', () => {
-    const noticedLate = run([
+  it('places an agent that was already working, or already asking, when it was noticed', () => {
+    const noticedWorking = run([
       [500, { type: 'title', title: '◐ Fix the build' }],
       [3000, { type: 'foreground', foreground: 'claude' }],
     ]);
-    expect(noticedLate.state).toBe('working');
+    expect(noticedWorking.state).toBe('working');
+
+    const noticedAsking = run([
+      [500, { type: 'title', title: '✳ Claude Code' }],
+      [600, promptOnScreen],
+      [3000, { type: 'foreground', foreground: 'claude' }],
+    ]);
+    expect(noticedAsking.state).toBe('needs-you');
+  });
+});
+
+describe('reduceStatus, when an agent ends', () => {
+  const working: Array<[number, SessionSignal]> = [
+    agentStarted,
+    [2000, { type: 'title', title: '◐ Fix the build' }],
+  ];
+  const backToShell: SessionSignal = { type: 'foreground', foreground: 'zsh' };
+
+  it('has failed if it went in the middle of a turn, its spinner still showing', () => {
+    const died = run([...working, [9000, backToShell]]);
+    expect(died).toMatchObject({ state: 'failed', agent: false, message: STOPPED_MESSAGE });
+  });
+
+  it('has failed even though the shell put its own title up before the exit was noticed', () => {
+    const died = run([
+      ...working,
+      [8900, { type: 'title', title: '~/Projects' }],
+      [9000, backToShell],
+    ]);
+    expect(died).toMatchObject({ state: 'failed', agent: false, topic: '' });
+  });
+
+  it('is an idle shell again if it cleared its title first, as a clean exit does', () => {
+    const left = run([...working, [8900, { type: 'title', title: '' }], [9000, backToShell]]);
+    expect(left).toMatchObject({ state: 'idle', agent: false, message: '' });
+  });
+
+  it('stops saying it failed once you type at the shell', () => {
+    const died = run([...working, [9000, backToShell]]);
+    expect(run([[20_000, { type: 'input' }]], died)).toMatchObject({ state: 'idle', message: '' });
   });
 });
 
@@ -206,26 +305,6 @@ describe('activityFromTitle', () => {
     expect(activityFromTitle('~/Projects')).toBeNull();
     expect(activityFromTitle('★ Starred')).toBeNull();
     expect(activityFromTitle('')).toBeNull();
-  });
-});
-
-describe('screenAsks', () => {
-  it('sees the footer of a prompt, whichever kind it is', () => {
-    expect(screenAsks(['↑/↓ to navigate · enter to select · esc to cancel'])).toBe(true);
-    expect(screenAsks(['Esc to cancel · Tab to amend · ctrl+e to explain'])).toBe(true);
-    expect(screenAsks(['enter to confirm · esc to cancel', 'Yes, I trust this folder'])).toBe(true);
-  });
-
-  it('does not see one in an ordinary screen', () => {
-    expect(screenAsks(['▸▸ auto mode on (shift+tab to cycle)', 'me@mac:~/code [███ 12%]'])).toBe(
-      false,
-    );
-    expect(screenAsks(['esc to interrupt · ← for agents'])).toBe(false);
-    expect(screenAsks([])).toBe(false);
-  });
-
-  it('only looks at the very bottom, so the words higher up in a reply do not count', () => {
-    expect(screenAsks(['> ', '────', 'Press esc to cancel the prompt.'])).toBe(false);
   });
 });
 

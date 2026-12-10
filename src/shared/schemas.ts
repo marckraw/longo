@@ -9,6 +9,8 @@ export const sessionInfoSchema = z.object({
   id: z.string(),
   /** The group the session is in, or null for an ungrouped session */
   groupId: z.string().nullable(),
+  /** The name you gave the session, or null while it is named automatically */
+  givenName: z.string().nullable(),
   /** The session's shell, such as "zsh" */
   shellName: z.string(),
   /** The program in the foreground right now: the shell itself, or what it is running */
@@ -74,6 +76,8 @@ export const appCommandSchema = z.discriminatedUnion('type', [
 
 export const terminalSizeOrNullSchema = terminalSizeSchema.nullable();
 export const sessionIdSchema = z.string();
+/** A name for a session as typed, or null to go back to the automatic name */
+export const sessionNameInputSchema = z.string().max(200).nullable();
 export const groupIdOrNullSchema = z.string().nullable();
 export const sessionIdsSchema = z.array(z.string());
 export const flagSchema = z.boolean();

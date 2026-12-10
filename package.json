@@ -1,5 +1,6 @@
 {
   "name": "terminal-app",
+  "productName": "Terminal app",
   "version": "0.1.2",
   "private": true,
   "description": "A terminal for running coding agents, with a sidebar we fully control.",

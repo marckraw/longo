@@ -16,7 +16,9 @@ async function status(page: Page, id: string): Promise<{ state: string; agent: b
   }, id);
 }
 
-async function startAgent(page: Page, mode: 'prompt' | 'notify'): Promise<string> {
+type AgentMode = 'prompt' | 'notify' | 'fail' | 'die';
+
+async function startAgent(page: Page, mode: AgentMode): Promise<string> {
   const id = await selectedSessionId(page);
   await page.locator('[data-terminal-host]').click();
   await page.keyboard.type(`'${fakeAgent}' ${mode}`);
@@ -71,6 +73,48 @@ test('a notification means the session needs you, and says what for', async () =
 
     await page.keyboard.press('1');
     await expect.poll(() => status(page, id), { timeout: 10_000 }).toMatchObject({ state: 'done' });
+  } finally {
+    await app.close();
+  }
+});
+
+test('a turn that ends in an error has failed, and the row says with what', async () => {
+  const { app, page } = await launch();
+  try {
+    const id = await startAgent(page, 'fail');
+    const row = page.locator(`[data-session-row="${id}"]`);
+
+    await expect
+      .poll(() => status(page, id), { timeout: 10_000 })
+      .toEqual({ state: 'failed', agent: true });
+    await expect(row).toContainText('API Error: 400 The fake request was made to fail.');
+    await expect(row.locator('[data-state="failed"]')).toBeVisible();
+    await shot(page, 'agent-failed');
+
+    // The next turn starts clean and ends well.
+    await page.keyboard.press('1');
+    await expect.poll(() => status(page, id)).toMatchObject({ state: 'working' });
+    await expect.poll(() => status(page, id), { timeout: 10_000 }).toMatchObject({ state: 'done' });
+  } finally {
+    await app.close();
+  }
+});
+
+test('an agent killed in the middle of a turn leaves a failed row, until you type', async () => {
+  const { app, page } = await launch();
+  try {
+    const id = await startAgent(page, 'die');
+    const row = page.locator(`[data-session-row="${id}"]`);
+
+    await expect.poll(() => status(page, id)).toEqual({ state: 'working', agent: true });
+    await expect
+      .poll(() => status(page, id), { timeout: 15_000 })
+      .toEqual({ state: 'failed', agent: false });
+    await expect(row).toContainText('Stopped while it was working');
+    await shot(page, 'agent-stopped');
+
+    await page.keyboard.press('Enter');
+    await expect.poll(() => status(page, id)).toEqual({ state: 'idle', agent: false });
   } finally {
     await app.close();
   }

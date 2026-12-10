@@ -1,5 +1,11 @@
+import { useEffect, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
-import { sessionDetail, sessionName } from '@shared/session-labels.ts';
+import {
+  automaticSessionName,
+  SESSION_NAME_MAX,
+  sessionDetail,
+  sessionName,
+} from '@shared/session-labels.ts';
 import { initialStatus } from '@shared/session-state.ts';
 import type { SessionInfo } from '@shared/types.ts';
 import {
@@ -15,7 +21,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { closeSession, moveSession } from '@/lib/actions.ts';
+import { closeSession, moveSession, renameSession } from '@/lib/actions.ts';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store/app-store.ts';
 import { focusTerminal } from '@/terminal/terminal-registry.ts';
@@ -31,6 +37,65 @@ interface SessionRowProps {
   index: number;
 }
 
+/** How long to wait before taking focus, so the menu that started the rename has let go of it. */
+const FOCUS_AFTER_MS = 40;
+
+/**
+ * The name of a row, being typed. Enter or clicking away keeps it, Esc does
+ * not. An empty name, or the automatic name left as it was, means: keep naming
+ * this session automatically.
+ */
+function NameField({ session, automaticName }: { session: SessionInfo; automaticName: string }) {
+  const setRenaming = useAppStore((state) => state.setRenaming);
+  const [name, setName] = useState(session.givenName ?? automaticName);
+  const field = useRef<HTMLInputElement>(null);
+  const finished = useRef(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      field.current?.focus();
+      field.current?.select();
+    }, FOCUS_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const finish = (keep: boolean): void => {
+    if (finished.current) {
+      return;
+    }
+    finished.current = true;
+    const untouched = session.givenName === null && name.trim() === automaticName;
+    if (keep && !untouched) {
+      void renameSession(session.id, name);
+    }
+    setRenaming(null);
+    focusTerminal(session.id);
+  };
+
+  return (
+    <input
+      ref={field}
+      value={name}
+      maxLength={SESSION_NAME_MAX}
+      aria-label="Session name"
+      data-session-name-field
+      spellCheck={false}
+      onChange={(event) => setName(event.target.value)}
+      onBlur={() => finish(true)}
+      onKeyDown={(event) => {
+        // Keys typed into a name are not shortcuts for the row or the sidebar.
+        event.stopPropagation();
+        if (event.key === 'Enter') {
+          finish(true);
+        } else if (event.key === 'Escape') {
+          finish(false);
+        }
+      }}
+      className="-mx-1 -my-px w-[calc(100%+0.5rem)] rounded-sm border border-focus bg-surface-terminal px-1 text-sm font-semibold text-ink outline-none"
+    />
+  );
+}
+
 export function SessionRow({ session, index }: SessionRowProps) {
   const status = useAppStore((state) => state.statuses[session.id]) ?? initialStatus(0);
   const selected = useAppStore((state) => state.selectedId === session.id);
@@ -41,9 +106,11 @@ export function SessionRow({ session, index }: SessionRowProps) {
   const select = useAppStore((state) => state.select);
   const openDialog = useAppStore((state) => state.openDialog);
   const setDrag = useAppStore((state) => state.setDrag);
+  const renaming = useAppStore((state) => state.renamingId === session.id);
+  const setRenaming = useAppStore((state) => state.setRenaming);
 
   const needsYou = status.agent && status.state === 'needs-you';
-  const failed = status.agent && status.state === 'failed';
+  const failed = status.state === 'failed';
 
   const startDrag = (event: DragEvent<HTMLButtonElement>): void => {
     event.dataTransfer.setData(SESSION_DRAG_TYPE, session.id);
@@ -51,40 +118,53 @@ export function SessionRow({ session, index }: SessionRowProps) {
     setDrag({ sessionId: session.id, over: null });
   };
 
+  const rowClass = cn(
+    'flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left outline-none',
+    'focus-visible:ring-2 focus-visible:ring-focus',
+    needsYou
+      ? 'bg-state-needs-you-wash'
+      : selected
+        ? 'bg-surface-selected'
+        : 'hover:bg-surface-selected/50',
+    needsYou && selected && 'ring-1 ring-state-needs-you/60 ring-inset',
+    dragging && 'opacity-30',
+  );
+
   return (
     <ContextMenu>
       <ContextMenuTrigger
         render={
-          <button
-            type="button"
-            draggable
-            data-session-row={session.id}
-            aria-current={selected ? 'true' : undefined}
-            onDragStart={startDrag}
-            onDragEnd={() => setDrag({ sessionId: null, over: null })}
-            onClick={() => {
-              select(session.id);
-              focusTerminal(session.id);
-            }}
-            className={cn(
-              'flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left outline-none',
-              'focus-visible:ring-2 focus-visible:ring-focus',
-              needsYou
-                ? 'bg-state-needs-you-wash'
-                : selected
-                  ? 'bg-surface-selected'
-                  : 'hover:bg-surface-selected/50',
-              needsYou && selected && 'ring-1 ring-state-needs-you/60 ring-inset',
-              dragging && 'opacity-30',
-            )}
-          />
+          // A row is a button, except while its name is being typed: a text
+          // field cannot sit inside a button.
+          renaming ? (
+            <div data-session-row={session.id} className={rowClass} />
+          ) : (
+            <button
+              type="button"
+              draggable
+              data-session-row={session.id}
+              aria-current={selected ? 'true' : undefined}
+              onDragStart={startDrag}
+              onDragEnd={() => setDrag({ sessionId: null, over: null })}
+              onClick={() => {
+                select(session.id);
+                focusTerminal(session.id);
+              }}
+              onDoubleClick={() => setRenaming(session.id)}
+              className={rowClass}
+            />
+          )
         }
       >
         <StateMarker state={status.state} agent={status.agent} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-sm font-semibold text-ink">
-            {sessionName(session, status)}
-          </span>
+          {renaming ? (
+            <NameField session={session} automaticName={automaticSessionName(session, status)} />
+          ) : (
+            <span className="truncate text-sm font-semibold text-ink" data-session-name>
+              {sessionName(session, status)}
+            </span>
+          )}
           <span
             className={cn(
               'text-xs',
@@ -103,6 +183,13 @@ export function SessionRow({ session, index }: SessionRowProps) {
       </ContextMenuTrigger>
 
       <ContextMenuContent className="w-52">
+        <ContextMenuItem onClick={() => setRenaming(session.id)}>Rename…</ContextMenuItem>
+        {session.givenName !== null && (
+          <ContextMenuItem onClick={() => void renameSession(session.id, null)}>
+            Use automatic name
+          </ContextMenuItem>
+        )}
+        <ContextMenuSeparator />
         <ContextMenuSub>
           <ContextMenuSubTrigger>Move to group</ContextMenuSubTrigger>
           <ContextMenuSubContent className="w-48">

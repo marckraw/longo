@@ -59,7 +59,13 @@ The line in the sidebar that shows a group's name, above that group's rows.
 One session's entry in the sidebar. It shows a marker for the session's state, a name, a detail line and a shortcut.
 
 **Name**
-The first line of a row. For an agent session it is the topic. For a shell session it is the command that is running, or the shell's name when it is idle.
+The first line of a row. A session is named automatically until you give it a name.
+
+**Automatic name**
+The name a session has when you have not given it one. For an agent session it is the topic. For a shell session it is the command that is running, or the shell's name when it is idle. It changes as the session does.
+
+**Given name**
+A name you typed for a session. It stays, whatever the session goes on to do, until you remove it; the session is then named automatically again. A given name lasts as long as its session.
 
 **Detail line**
 The second line of a row: what the session is doing right now, in a few words ("Editing src/App.tsx, 2 min").
@@ -86,9 +92,11 @@ A session is in exactly one state at a time.
 | Working   | The agent is thinking, writing or running tools                       | Arc     |
 | Needs you | The agent has stopped and is waiting for an answer or a permission    | Dot     |
 | Done      | The agent finished its turn and is not waiting for anything           | Tick    |
-| Failed    | The agent stopped because of an error                                 | Cross   |
+| Failed    | The agent's turn ended in an error, or the agent died mid-turn        | Cross   |
 
 Needs you is the only state that gives its row a background, and its detail line says what the agent is asking.
+
+Failed says what went wrong in its detail line. It ends when the agent starts its next turn. If the agent itself is gone, its row is a shell session's again but keeps the cross until you type in it.
 
 ## Under the hood
 

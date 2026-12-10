@@ -1,7 +1,8 @@
 // What Claude Code really sent to a terminal, recorded in December 2026 and
 // reduced to the signals the app takes from it: one entry per moment, with the
 // time in ms since the agent started. Output is thinned to one signal per
-// 250 ms, as the terminal does. Used by session-state.test.ts.
+// 250 ms and the screen is read when output pauses, as the terminal does.
+// Used by session-state.test.ts.
 
 import type { SessionSignal } from './session-state.ts';
 
@@ -14,15 +15,17 @@ export const permissionPrompt: Recording = [
   [920, { type: 'title', title: '✳ Claude Code' }],
   [973, { type: 'title', title: '◐ Claude Code' }],
   [1066, { type: 'output' }],
+  [1208, { type: 'screen', asking: false, error: '' }],
   [1417, { type: 'output' }],
   [1762, { type: 'output' }],
   [1933, { type: 'title', title: '◑ Claude Code' }],
   [2045, { type: 'output' }],
   [2045, { type: 'title', title: '◑ Touch probe.txt command' }],
+  [2237, { type: 'screen', asking: false, error: '' }],
   [2317, { type: 'output' }],
   [2668, { type: 'output' }],
   [2713, { type: 'title', title: '✳ Touch probe.txt command' }],
-  [2833, { type: 'asking', asking: true }],
+  [2833, { type: 'screen', asking: true, error: '' }],
   [3287, { type: 'output' }],
   [3900, { type: 'output' }],
   [4508, { type: 'output' }],
@@ -175,23 +178,27 @@ export const permissionPrompt: Recording = [
   [94_499, { type: 'output' }],
   [95_003, { type: 'input' }],
   [95_003, { type: 'output' }],
-  [95_123, { type: 'asking', asking: false }],
+  [95_291, { type: 'screen', asking: false, error: '' }],
   [100_003, { type: 'output' }],
   [100_604, { type: 'output' }],
   [100_857, { type: 'output' }],
   [100_857, { type: 'title', title: '' }],
+  [100_977, { type: 'screen', asking: false, error: '' }],
 ];
 
-/** It asks a multiple-choice question and waits a minute. The screen signal is left out, to stand for a prompt the app does not recognise by sight. */
+/** It asks a multiple-choice question and waits a minute. Esc ends it. */
 export const questionDialog: Recording = [
   [993, { type: 'output' }],
+  [1113, { type: 'screen', asking: false, error: '' }],
   [1794, { type: 'output' }],
   [1794, { type: 'title', title: 'Claude Code' }],
   [1857, { type: 'title', title: '✳ Claude Code' }],
   [1966, { type: 'title', title: '◐ Claude Code' }],
+  [2161, { type: 'screen', asking: false, error: '' }],
   [2241, { type: 'output' }],
   [2589, { type: 'output' }],
   [2589, { type: 'title', title: '◐ Tea or coffee preference' }],
+  [2817, { type: 'screen', asking: false, error: '' }],
   [2916, { type: 'output' }],
   [2927, { type: 'title', title: '◑ Tea or coffee preference' }],
   [3248, { type: 'output' }],
@@ -199,14 +206,17 @@ export const questionDialog: Recording = [
   [3816, { type: 'output' }],
   [3888, { type: 'title', title: '◐ Tea or coffee preference' }],
   [4000, { type: 'title', title: '✳ Tea or coffee preference' }],
+  [4120, { type: 'screen', asking: true, error: '' }],
   [10_000, { type: 'output' }],
   [10_000, { type: 'notification', message: 'Claude needs your permission' }],
   [60_002, { type: 'input' }],
   [60_003, { type: 'output' }],
+  [60_227, { type: 'screen', asking: false, error: '' }],
   [65_003, { type: 'output' }],
   [65_603, { type: 'output' }],
   [65_856, { type: 'output' }],
   [65_856, { type: 'title', title: '' }],
+  [65_976, { type: 'screen', asking: false, error: '' }],
 ];
 
 /** It answers with one word and then sits at its prompt. Note the stray redraw eight seconds after it finished. */
@@ -214,16 +224,20 @@ export const finishedTurn: Recording = [
   [865, { type: 'output' }],
   [952, { type: 'title', title: 'Claude Code' }],
   [1002, { type: 'title', title: '✳ Claude Code' }],
+  [1123, { type: 'screen', asking: false, error: '' }],
   [1153, { type: 'output' }],
   [1175, { type: 'title', title: '◐ Claude Code' }],
+  [1371, { type: 'screen', asking: false, error: '' }],
   [1405, { type: 'output' }],
   [1809, { type: 'output' }],
   [2136, { type: 'output' }],
   [2136, { type: 'title', title: '◑ Claude Code' }],
   [2297, { type: 'title', title: '◑ Ok reply' }],
   [2391, { type: 'output' }],
+  [2625, { type: 'screen', asking: false, error: '' }],
   [2755, { type: 'output' }],
   [2757, { type: 'title', title: '✳ Ok reply' }],
+  [2877, { type: 'screen', asking: false, error: '' }],
   [3086, { type: 'output' }],
   [10_957, { type: 'output' }],
   [50_002, { type: 'input' }],
@@ -232,4 +246,36 @@ export const finishedTurn: Recording = [
   [55_603, { type: 'output' }],
   [55_859, { type: 'output' }],
   [55_859, { type: 'title', title: '' }],
+  [55_980, { type: 'screen', asking: false, error: '' }],
+];
+
+/** Its request is refused with an error, at once, and it sits at its prompt with the error as the last thing it said. */
+export const failedRequest: Recording = [
+  [3653, { type: 'output' }],
+  [3773, { type: 'screen', asking: false, error: '' }],
+  [3959, { type: 'output' }],
+  [3959, { type: 'title', title: 'Claude Code' }],
+  [4031, { type: 'title', title: '✳ Claude Code' }],
+  [4197, { type: 'title', title: '◐ Claude Code' }],
+  [4318, { type: 'screen', asking: false, error: '' }],
+  [4415, { type: 'output' }],
+  [4682, { type: 'output' }],
+  [4744, { type: 'title', title: '✳ Claude Code' }],
+  [
+    4864,
+    {
+      type: 'screen',
+      asking: false,
+      error: 'API Error: 400 Probe: this request was made to fail.',
+    },
+  ],
+  [13_963, { type: 'output' }],
+  [40_002, { type: 'input' }],
+  [40_003, { type: 'output' }],
+  [45_005, { type: 'output' }],
+  [45_602, { type: 'output' }],
+  [45_722, { type: 'screen', asking: false, error: '' }],
+  [45_855, { type: 'output' }],
+  [45_855, { type: 'title', title: '' }],
+  [45_976, { type: 'screen', asking: false, error: '' }],
 ];

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { duration, sessionDetail, sessionName, shortFolder } from './session-labels.ts';
+import {
+  duration,
+  sessionDetail,
+  sessionName,
+  shortFolder,
+  tidySessionName,
+} from './session-labels.ts';
 import { initialStatus } from './session-state.ts';
 import type { SessionStatus } from './session-state.ts';
 import type { SessionInfo } from './types.ts';
@@ -8,6 +14,7 @@ const home = '/Users/me';
 const shell: SessionInfo = {
   id: 's',
   groupId: null,
+  givenName: null,
   shellName: 'zsh',
   foreground: 'zsh',
   cwd: '/Users/me/Downloads',
@@ -30,6 +37,29 @@ describe('sessionName', () => {
     const info = { ...shell, foreground: 'claude' };
     expect(sessionName(info, agent({ topic: 'Graph view' }))).toBe('Graph view');
     expect(sessionName(info, agent({}))).toBe('claude');
+  });
+
+  it('keeps a name you gave it, whatever the session goes on to do', () => {
+    const named = { ...shell, givenName: 'Backpack release' };
+    expect(sessionName(named, initialStatus(0))).toBe('Backpack release');
+    expect(sessionName({ ...named, foreground: 'claude' }, agent({ topic: 'Graph view' }))).toBe(
+      'Backpack release',
+    );
+  });
+});
+
+describe('tidySessionName', () => {
+  it('trims a name and closes up the spaces inside it', () => {
+    expect(tidySessionName('  Backpack   release ')).toBe('Backpack release');
+  });
+
+  it('is null when nothing is left, which means: name it automatically', () => {
+    expect(tidySessionName('')).toBeNull();
+    expect(tidySessionName('   ')).toBeNull();
+  });
+
+  it('cuts a name that is too long', () => {
+    expect(tidySessionName('x'.repeat(200))).toHaveLength(60);
   });
 });
 

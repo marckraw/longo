@@ -6,6 +6,7 @@ import { basename } from 'node:path';
 import { spawn } from 'node-pty';
 import type { IPty } from 'node-pty';
 import type { TerminalSize } from '@shared/ipc.ts';
+import { tidySessionName } from '@shared/session-labels.ts';
 import type { GroupId, SessionId, SessionInfo } from '@shared/types.ts';
 import { log } from '../logger.ts';
 import {
@@ -41,6 +42,8 @@ export interface SessionManager {
   resize: (id: SessionId, size: TerminalSize) => void;
   /** Puts a session in a group, or in none */
   move: (id: SessionId, groupId: GroupId | null) => void;
+  /** Gives a session a name that stays, or with null goes back to naming it automatically */
+  rename: (id: SessionId, name: string | null) => void;
   /** Makes `ids` exactly the sessions of the group; any other session it held becomes ungrouped */
   setGroupMembers: (groupId: GroupId, ids: Array<SessionId>) => void;
   /** The sessions in a group, and ungroups them */
@@ -155,6 +158,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
         info: {
           id: randomUUID(),
           groupId,
+          givenName: null,
           shellName,
           foreground: shellName,
           cwd,
@@ -202,6 +206,16 @@ export function createSessionManager(events: SessionEvents): SessionManager {
         return;
       }
       session.info = { ...session.info, groupId };
+      events.onChange();
+    },
+
+    rename: (id, name) => {
+      const session = sessions.get(id);
+      const givenName = name === null ? null : tidySessionName(name);
+      if (!session || session.info.givenName === givenName) {
+        return;
+      }
+      session.info = { ...session.info, givenName };
       events.onChange();
     },
 

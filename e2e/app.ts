@@ -124,7 +124,9 @@ export async function pinStatus(
         lastOutputAt: now,
         lastInputAt: 0,
         titleSays: null,
+        titleAt: 0,
         asking: false,
+        error: '',
         ...more,
       });
     },

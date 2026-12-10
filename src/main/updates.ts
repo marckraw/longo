@@ -16,8 +16,11 @@ export interface Updates {
   ready: () => string | null;
   /** Restarts into the waiting update. The caller has to end the sessions first. */
   restartIntoUpdate: () => void;
-  /** Checks now, because the user asked, and tells them what it found */
-  checkAndTell: () => Promise<void>;
+  /**
+   * Checks now, because the user asked, and tells them what it found. If an
+   * update is ready it offers to restart, and calls `restart` if they take it.
+   */
+  checkAndTell: (restart: () => Promise<void>) => Promise<void>;
 }
 
 async function tell(message: string, detail: string): Promise<void> {
@@ -60,17 +63,30 @@ export function startUpdates(onReady: () => void): Updates {
   checkQuietly();
   setInterval(checkQuietly, CHECK_EVERY_MS).unref();
 
-  const checkAndTell = async (): Promise<void> => {
+  const checkAndTell = async (restart: () => Promise<void>): Promise<void> => {
     const current = app.getVersion();
     if (readyVersion !== null) {
-      await tell(`Version ${readyVersion} is ready`, 'Restart the app to start using it.');
+      const { response } = await dialog.showMessageBox({
+        type: 'info',
+        message: `Version ${readyVersion} is ready`,
+        detail: 'Restarting ends your sessions.',
+        buttons: ['Restart', 'Later'],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      if (response === 0) {
+        await restart();
+      }
       return;
     }
     try {
       const found = await autoUpdater.checkForUpdates();
       if (found?.isUpdateAvailable === true) {
         const { version } = found.updateInfo;
-        await tell(`Version ${version} is downloading`, 'You will be told when it is ready.');
+        await tell(
+          `Version ${version} is downloading`,
+          'A message in the window will offer to restart when it is ready.',
+        );
         return;
       }
       await tell('You are up to date', `Version ${current} is the newest.`);

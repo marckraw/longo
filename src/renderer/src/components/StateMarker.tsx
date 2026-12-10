@@ -14,6 +14,10 @@ export function StateMarker({ state, agent }: { state: SessionState; agent: bool
 }
 
 function marker(state: SessionState, agent: boolean) {
+  // A shell whose agent died in the middle of a turn keeps the cross.
+  if (state === 'failed') {
+    return <X className="size-4 text-state-failed" aria-label="Failed" />;
+  }
   if (!agent) {
     return <ChevronRight className="size-4 text-ink-faint" aria-label="Shell" />;
   }
@@ -34,8 +38,6 @@ function marker(state: SessionState, agent: boolean) {
           aria-label="Needs you"
         />
       );
-    case 'failed':
-      return <X className="size-4 text-state-failed" aria-label="Failed" />;
     case 'done':
     case 'idle':
       return <Check className="size-4 text-state-done" aria-label="Done" />;

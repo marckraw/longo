@@ -20,6 +20,9 @@ const hidden = process.env['TERMINAL_APP_HIDDEN'] === '1';
 if (qaEnabled) {
   app.commandLine.appendSwitch('force-device-scale-factor', '1');
 }
+// The name the menu bar uses, in a development build too.
+app.setName('Terminal app');
+
 const dataFolder = process.env['TERMINAL_APP_USER_DATA'];
 // The data folder is named here, not left to follow the app's display name, so
 // renaming the app never orphans the database. A development build keeps its own
@@ -135,7 +138,7 @@ async function start(): Promise<void> {
   });
   installMenu(
     (command: AppCommand) => send(channels.command, command),
-    () => void updates.checkAndTell(),
+    () => void updates.checkAndTell(updateParts.install),
   );
 
   // The app opens with one session, so there is always a terminal to type in.
