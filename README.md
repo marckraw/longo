@@ -92,10 +92,6 @@ hours. It downloads one in the background and then says it is ready; restarting 
 always your choice, because a restart ends every session. An update you ignore is
 installed the next time you quit.
 
-The releases are in a private repository, so the check needs a GitHub token. The app
-takes it from the Keychain item `terminal-app-updates` if there is one, and otherwise
-from the `gh` command-line tool if this Mac is signed in to it.
-
 ## Not done yet
 
 - Split panes, and "Jump to a session". Both are in the designs or the glossary's open list.
