@@ -6,6 +6,9 @@ directories:
   output: dist
   buildResources: build
 
+# No spaces in file names: GitHub rewrites them, and the updater then cannot find the file.
+artifactName: terminal-app-${version}-${arch}.${ext}
+
 # The built app, the database migrations, and the package manifest. Nothing else.
 files:
   - out/**
@@ -42,4 +45,5 @@ publish:
   provider: github
   owner: marckraw
   repo: terminal-app
-  releaseType: release
+  # The release workflow creates a draft first and publishes it once every file is uploaded.
+  releaseType: draft

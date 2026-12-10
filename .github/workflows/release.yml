@@ -54,7 +54,16 @@ jobs:
             test-results
           if-no-files-found: ignore
 
-      - name: Build, sign, notarise and publish
+      # The release is made here, as a draft, before anything is uploaded. Left to
+      # itself the build tool creates one release per file it uploads, at the same time.
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "${GITHUB_REF_NAME#v}" --generate-notes
+
+      - name: Build, sign, notarise and upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # The Developer ID certificate, as a base64 .p12 file, and its password.
@@ -73,9 +82,9 @@ jobs:
           if [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ]; then notarize=true; fi
           pnpm exec electron-builder --mac --publish always -c.mac.notarize=$notarize
 
-      - name: Write the release notes
+      # Installed apps only see a release once it stops being a draft, so this is
+      # the moment the update goes out.
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          notes=$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body)
-          gh release edit "$GITHUB_REF_NAME" --notes "$notes"
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
