@@ -13,6 +13,7 @@ import {
   appStateSchema,
   deletedGroupSchema,
   groupSaveResultSchema,
+  restoredSessionsSchema,
   sessionInfoSchema,
   textSchema,
 } from '@shared/schemas.ts';
@@ -67,6 +68,15 @@ const api: AppApi = {
       listen(channels.sessionData, (id, data) => {
         listener(textSchema.parse(id), textSchema.parse(data));
       }),
+    restored: () => ask(restoredSessionsSchema, channels.sessionRestored),
+    saveScreens: (screens) => tell(channels.sessionSaveScreens, screens),
+    noteSelected: (id) => {
+      ipcRenderer.send(channels.sessionSelected, id);
+    },
+    onScreensWanted: (answer) =>
+      listen(channels.sessionScreensWanted, () => {
+        ipcRenderer.send(channels.sessionScreensAnswer, answer());
+      }),
   },
   groups: {
     create: (input) => ask(groupSaveResultSchema, channels.groupCreate, input),
@@ -81,6 +91,9 @@ const api: AppApi = {
       listen(channels.command, (command) => {
         listener(appCommandSchema.parse(command));
       }),
+  },
+  settings: {
+    set: (settings) => tell(channels.settingsSet, settings),
   },
   updates: {
     install: () => tell(channels.updateInstall),

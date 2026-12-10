@@ -7,7 +7,9 @@ Status: second draft, 9 December 2026. Session and group are agreed. Everything 
 ## What runs
 
 **Session**
-One running terminal: a single shell process together with its screen and its scrollback. It starts when you open it and ends when its shell exits. A session is the unit the sidebar lists, one row each.
+One terminal: a shell together with its screen and its scrollback. It starts when you open it and ends when its shell exits. A session is the unit the sidebar lists, one row each.
+
+Quitting the app does not end a session. Its shell stops, and so does whatever was running in it, but the session comes back when the app next starts. See _Restore_.
 
 A session is not tied to a folder. You can `cd` anywhere in it and do whatever you would do in any terminal.
 
@@ -17,7 +19,10 @@ A session is not a conversation with an agent. An agent can start, finish and st
 The folder a session's shell is in right now. It changes whenever you `cd`. It is a fact about the session at this moment, not something the session belongs to.
 
 **Shell**
-The command-line program a session runs first, such as zsh. Every session has exactly one.
+The command-line program a session runs first, such as zsh. Every session has exactly one at a time.
+
+**Restore**
+Bringing back, when the app starts, the sessions that were open when it last ran. A restored session has its place in the sidebar, its group, its given name, its current folder and what its screen showed. It has a new shell. What was running in the old one is not started again, except an agent: see _Resume_.
 
 **Agent**
 A coding agent program running inside a session, such as Claude Code or Codex. A session has an agent only while one is in the foreground.
@@ -30,6 +35,9 @@ A session with no agent in the foreground. It may be idle at the prompt or runni
 
 **Conversation**
 The agent's own record of one piece of work: the thing Claude Code calls a "session" and resumes with `--continue`. We call it a conversation so that "session" keeps a single meaning. One session can hold several conversations over its life, one after another.
+
+**Resume**
+Starting a restored session's agent again with the conversation it had. It happens by itself after a restart, for a session whose agent was running when the app quit, unless Resume agents is switched off in Settings. Only Claude Code is resumed for now. A session whose agent resumes starts with a clean screen, because the agent draws its conversation again.
 
 **Topic**
 The short title an agent gives its current conversation, such as "Graph view". An agent session's row is named after its topic.
@@ -65,7 +73,7 @@ The first line of a row. A session is named automatically until you give it a na
 The name a session has when you have not given it one. For an agent session it is the topic. For a shell session it is the command that is running, or the shell's name when it is idle. It changes as the session does.
 
 **Given name**
-A name you typed for a session. It stays, whatever the session goes on to do, until you remove it; the session is then named automatically again. A given name lasts as long as its session.
+A name you typed for a session. It stays, whatever the session goes on to do, until you remove it; the session is then named automatically again. A given name lasts as long as its session, through restarts of the app too.
 
 **Detail line**
 The second line of a row: what the session is doing right now, in a few words ("Editing src/App.tsx, 2 min").
@@ -78,6 +86,9 @@ The area of the window that shows one session's screen. The first draft shows a 
 
 **Pane bar**
 The strip above a pane that says which session it shows and that session's current folder.
+
+**Settings**
+The dialog that holds the app's settings, opened with Command comma. A setting is a row: its name, a sentence saying what it does, and a switch. A change takes effect at once and is kept.
 
 **Screen**
 What a session has printed and is printing: the terminal content inside a pane.
@@ -104,7 +115,7 @@ Failed says what went wrong in its detail line. It ends when the agent starts it
 The part that turns a program's output into what you see on the screen. We embed xterm.js for this and do not write our own.
 
 **Shell process**
-The operating-system process behind a session's shell, connected to the app through node-pty.
+The operating-system process behind a session's shell, connected to the app through node-pty. It ends with the app; a restored session gets a new one.
 
 **Signal**
 A message a program sends to the terminal that is not text to display, such as a title change or a notification. The app reads signals to work out a session's name and state.

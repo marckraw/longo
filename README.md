@@ -32,8 +32,9 @@ Other commands:
 ```
 src/shared     Types, validation schemas and the pure rules: group names,
                session state, row labels. Used by both sides, tested alone.
-src/main       The main process: runs the shells (node-pty), keeps the groups
-               (in memory, saved to SQLite through Drizzle), answers the window.
+src/main       The main process: runs the shells (node-pty), keeps the groups and
+               the open sessions (in memory, saved to SQLite through Drizzle),
+               answers the window.
 src/preload    The bridge. It is the whole of what the window can ask for, and it
                checks every answer against its schema.
 src/renderer   The window: React, Tailwind, shadcn components, and one xterm.js
@@ -41,9 +42,9 @@ src/renderer   The window: React, Tailwind, shadcn components, and one xterm.js
 e2e            Playwright tests that start the real app.
 ```
 
-- **Sessions** live in the main process. Each is one shell. They end when the app quits.
-- **Groups** are saved in `terminal-app.db` in the app's data folder. Which session is
-  in which group is kept in memory, because sessions do not outlive the app yet.
+- **Sessions** live in the main process. Each has one shell. Quitting ends the shells,
+  not the sessions: they come back when the app next starts. See "Restoring sessions".
+- **Groups** and the open sessions are saved in `terminal-app.db` in the app's data folder.
 - **Colours** come from `tokens.json`, the same file the designs read. `pnpm tokens`
   turns it into `src/renderer/src/styles/tokens.css`. Light and dark follow macOS.
 - **Session state** (working, needs you, done) is worked out in `src/shared/session-state.ts`
@@ -81,6 +82,42 @@ really drew (`session-screen.screens.ts`), and the QA run drives a stand-in agen
 (`e2e/fixtures/fake-agent.sh`) through a real shell in the real app. Both are tied to
 how Claude Code behaves today, so a change there shows up as a failing test.
 
+## Restoring sessions
+
+When the app starts it brings back the sessions that were open when it last ran:
+the same rows in the same order, in their groups, under the names you gave them,
+with the same one on screen. Each gets a new shell in the folder the old one was
+in, under what its screen showed before. A faint line marks where the old screen
+ends.
+
+A session that was running Claude Code when the app quit starts it again and resumes
+its conversation: the app types `claude --resume <conversation>` into the new shell
+once the shell is ready. Such a session starts with a clean screen, because the agent
+draws its conversation again. Nothing else that was running is started again. Resume
+agents can be switched off in Settings (Command comma); sessions then come back as
+shells under their old screens.
+
+- A session is saved when it starts and whenever its group, name or folder changes,
+  and forgotten when it ends. So sessions come back after a crash too.
+- What the terminals show is saved when the app quits, and every 30 seconds for
+  those that have printed something new: the screen and the last 5,000 lines above it.
+  It is kept as plain text in `terminal-app.db`, so whatever was on screen is on disk.
+- A session you have not typed into since it was restored keeps the screen it had.
+- If a session's folder has gone, it starts in the home folder. If its group has
+  gone, it has no group.
+- Which conversation an agent holds is read from the file Claude Code keeps for each
+  running copy of itself (`~/.claude/sessions/<process id>.json`), every time the app
+  looks at what its sessions are running. This is tied to how Claude Code works today:
+  where that file is missing, the session comes back as a shell.
+- Only an agent that is running when the app quits is resumed, only Claude Code, and
+  without the options it was started with.
+
+The rules are in `src/shared/session-restore.ts`, the saving in
+`src/main/db/sessions-repo.ts`, putting a screen back in
+`src/renderer/src/terminal/terminal-registry.ts`, and reading an agent's conversation in
+`src/main/sessions/claude-conversations.ts`. The QA run restarts the real app to check
+all of it, with a stand-in for Claude Code (`e2e/fixtures/fake-claude.sh`).
+
 ## Releasing
 
 Pushing a version tag releases the app:
@@ -113,14 +150,14 @@ that already trusts it, and other Macs refuse it.
 
 The installed app asks GitHub for a newer release when it starts and every four
 hours. It downloads one in the background and then says it is ready; restarting is
-always your choice, because a restart ends every session. An update you ignore is
-installed the next time you quit.
+always your choice, because a restart stops whatever your sessions are running. The
+sessions themselves come back. An update you ignore is installed the next time you quit.
 
 ## Not done yet
 
 - Split panes, and "Jump to a session". Both are in the designs or the glossary's open list.
-- The Failed state is drawn but nothing detects it yet.
-- Needs you relies on the agent sending a terminal notification or bell.
+- Resuming any agent but Claude Code, or with the options it was started with.
+- Settings holds one setting. The terminal's font size is not one yet.
+- The window's size and position are not remembered.
 - The terminal's 16 colours are a first pass, not designed.
-- Sessions are not restored after a restart.
 - An app icon. The build uses Electron's default one.

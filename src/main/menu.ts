@@ -25,6 +25,13 @@ export function installMenu(
         { role: 'about' },
         { label: 'Check for Updates…', click: checkForUpdates },
         { type: 'separator' },
+        {
+          id: 'settings',
+          label: 'Settings…',
+          accelerator: 'Command+,',
+          click: () => send({ type: 'open-settings' }),
+        },
+        { type: 'separator' },
         { role: 'hide' },
         { role: 'hideOthers' },
         { role: 'unhide' },

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { AppCommand } from '@shared/ipc.ts';
 import { CloseAllDialog } from '@/components/CloseAllDialog.tsx';
 import { GroupDialog } from '@/components/GroupDialog.tsx';
+import { SettingsDialog } from '@/components/SettingsDialog.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
 import { TerminalPane } from '@/components/TerminalPane.tsx';
 import { Toaster } from '@/components/ui/sonner';
@@ -17,6 +18,9 @@ function runCommand(command: AppCommand): void {
       return;
     case 'new-group':
       state.openDialog({ kind: 'new-group', sessionIds: [] });
+      return;
+    case 'open-settings':
+      state.openDialog({ kind: 'settings' });
       return;
     case 'close-session':
       if (state.selectedId) {
@@ -52,6 +56,9 @@ function Dialogs() {
   }
   if (dialog.kind === 'new-group') {
     return <GroupDialog group={null} initialSessionIds={dialog.sessionIds} onClose={close} />;
+  }
+  if (dialog.kind === 'settings') {
+    return <SettingsDialog onClose={close} />;
   }
   const group = groups.find((candidate) => candidate.id === dialog.groupId);
   if (!group) {

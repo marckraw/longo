@@ -170,7 +170,11 @@ function onTitle(status: SessionStatus, title: string, now: number): SessionStat
   if (status.agent && status.titleSays === 'working' && titleSays === null && title.trim() !== '') {
     return status;
   }
-  const topic = status.agent ? topicFromTitle(title) : status.topic;
+  // A title with a status glyph is an agent's, even before the agent has been
+  // noticed: one that resumes a conversation names it the moment it starts.
+  // It is kept, so the row is named for it once the agent is known.
+  const fromAgent = status.agent || titleSays !== null;
+  const topic = fromAgent ? topicFromTitle(title) : '';
   if (titleSays === status.titleSays && topic === status.topic) {
     return status;
   }

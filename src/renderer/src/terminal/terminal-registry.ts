@@ -3,8 +3,12 @@
 // so switching back shows exactly what happened meanwhile.
 
 import { FitAddon } from '@xterm/addon-fit';
+import { SerializeAddon } from '@xterm/addon-serialize';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
+import { STARTING_SIZE } from '@shared/ipc.ts';
+import type { RestoredSessions, SessionScreen } from '@shared/ipc.ts';
+import { restoredNotice } from '@shared/session-restore.ts';
 import { readScreen } from '@shared/session-screen.ts';
 import type { ScreenReading } from '@shared/session-screen.ts';
 import type { SessionSignal } from '@shared/session-state.ts';
@@ -14,9 +18,25 @@ import { terminalTheme } from './terminal-theme.ts';
 interface Entry {
   terminal: Terminal;
   fit: FitAddon;
+  serialize: SerializeAddon;
   /** The element xterm draws into; it is moved in and out of the pane */
   element: HTMLDivElement;
   opened: boolean;
+  /** True once the shell has been told the terminal's size after its first fit */
+  sized: boolean;
+  /**
+   * What the session has printed while its saved screen is still being put
+   * back, or null once that is done. It is written after the saved screen.
+   */
+  held: Array<string> | null;
+  /** True if the terminal has shown something new since its screen was last saved */
+  changed: boolean;
+  /**
+   * True for a terminal that came back from before a restart and has not been
+   * typed into since. Its saved screen is left as it is, so restarting twice
+   * does not save a screen that is only the first one with a notice under it.
+   */
+  asRestored: boolean;
   lastOutputSignal: number;
   /** What the screen showed when it was last reported */
   reading: ScreenReading;
@@ -37,10 +57,16 @@ const FONT = "'JetBrains Mono Variable', ui-monospace, monospace";
 const OUTPUT_SIGNAL_MS = 250;
 /** How long output has to pause before the screen is read. */
 const SCREEN_CHECK_MS = 120;
+/** How many lines above the screen are saved for a restart. */
+const SAVED_SCROLLBACK = 5000;
+const RESET = '\u001B[0m';
+const FAINT = '\u001B[2m';
 /** What a terminal sends when it gains or loses focus, for programs that ask to be told. */
 const FOCUS_REPORTS = new Set(['\u001B[I', '\u001B[O']);
 
 const entries = new Map<SessionId, Entry>();
+/** Screens saved before a restart, waiting for their sessions' terminals to be made */
+const restoredScreens = new Map<SessionId, RestoredSessions['screens'][number]>();
 /** The size of the terminal that was fitted to the pane last, for starting new sessions at it. */
 let paneSize: { cols: number; rows: number } | null = null;
 let appearance: Appearance = 'dark';
@@ -59,10 +85,33 @@ function notificationText(payload: string): string {
   return body.length > 0 ? body.join(';') : title;
 }
 
+/** Hands over the screens saved before a restart. Each is shown when its session's terminal is made. */
+export function restoreScreens(screens: RestoredSessions['screens']): void {
+  for (const screen of screens) {
+    restoredScreens.set(screen.id, screen);
+  }
+}
+
+/** The row of the screen, counted from 1, that holds the last thing printed, or 0 on an empty screen. */
+function lastPrintedRow(terminal: Terminal): number {
+  const buffer = terminal.buffer.active;
+  for (let row = terminal.rows - 1; row >= 0; row--) {
+    if ((buffer.getLine(buffer.baseY + row)?.translateToString(true) ?? '') !== '') {
+      return row + 1;
+    }
+  }
+  return 0;
+}
+
 function create(id: SessionId): Entry {
+  const restored = restoredScreens.get(id);
+  restoredScreens.delete(id);
   const terminal = new Terminal({
     // Starting at the pane's size means the shell is not resized the moment it is shown.
-    ...paneSize,
+    // Before any pane has been measured, shells start at the starting size, and so does this.
+    ...(paneSize ?? STARTING_SIZE),
+    // A saved screen is put back at the size it was saved at, and fitted to the pane after.
+    ...(restored && { cols: restored.cols, rows: restored.rows }),
     fontFamily: FONT,
     fontSize: 13,
     lineHeight: 1.6,
@@ -74,13 +123,20 @@ function create(id: SessionId): Entry {
   });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
+  const serialize = new SerializeAddon();
+  terminal.loadAddon(serialize);
   const element = document.createElement('div');
   element.className = 'size-full';
   const entry: Entry = {
     terminal,
     fit,
+    serialize,
     element,
     opened: false,
+    sized: false,
+    held: restored ? [] : null,
+    changed: false,
+    asRestored: restored !== undefined,
     lastOutputSignal: 0,
     reading: { asking: false, error: '' },
     titleChanged: false,
@@ -92,6 +148,7 @@ function create(id: SessionId): Entry {
     hooks?.write(id, data);
     // Clicking into or out of the window is not typing.
     if (!FOCUS_REPORTS.has(data)) {
+      entry.asRestored = false;
       hooks?.signal(id, { type: 'input' });
     }
   });
@@ -125,11 +182,56 @@ function create(id: SessionId): Entry {
     return false;
   });
 
+  if (restored) {
+    // The saved screen first, then a line saying so, then whatever the new shell prints.
+    terminal.write(restored.screen, () => {
+      const notice = `${RESET}${FAINT}${restoredNotice(restored.savedAt)}${RESET}`;
+      // The cursor was saved where it stood, which can be above the last line.
+      const below = `\u001B[${Math.max(lastPrintedRow(terminal), 1)};1H\r\n\r\n`;
+      terminal.write(`${below}${notice}\r\n\r\n`, () => {
+        const held = entry.held ?? [];
+        entry.held = null;
+        if (entry.opened) {
+          fitToPane(id, entry);
+        }
+        for (const data of held) {
+          writeToTerminal(id, data);
+        }
+        // Only what the new shell printed counts as new.
+        entry.changed = false;
+      });
+    });
+  }
+
   return entry;
+}
+
+/** Sizes a terminal to the pane it is in. The shell is told the first time, whether or not it changed. */
+function fitToPane(id: SessionId, entry: Entry): void {
+  // A saved screen is put back at its own size first.
+  if (entry.held !== null) {
+    return;
+  }
+  entry.fit.fit();
+  paneSize = { cols: entry.terminal.cols, rows: entry.terminal.rows };
+  if (!entry.sized) {
+    entry.sized = true;
+    hooks?.resize(id, entry.terminal.cols, entry.terminal.rows);
+  }
 }
 
 function entryFor(id: SessionId): Entry {
   return entries.get(id) ?? create(id);
+}
+
+/**
+ * Makes the terminals of the sessions that are there when the window opens,
+ * before any pane has been measured: their shells started without knowing its size.
+ */
+export function prepareTerminals(ids: ReadonlyArray<SessionId>): void {
+  for (const id of ids) {
+    entryFor(id);
+  }
 }
 
 /** A terminal's screen from top to bottom, one string per row. */
@@ -166,6 +268,11 @@ function readScreenSoon(id: SessionId, entry: Entry): void {
 /** Feeds a session's output to its terminal, on screen or not. */
 export function writeToTerminal(id: SessionId, data: string): void {
   const entry = entryFor(id);
+  if (entry.held !== null) {
+    entry.held.push(data);
+    return;
+  }
+  entry.changed = true;
   entry.terminal.write(data, () => readScreenSoon(id, entry));
   const now = Date.now();
   if (now - entry.lastOutputSignal >= OUTPUT_SIGNAL_MS) {
@@ -189,8 +296,7 @@ export function showTerminal(id: SessionId, host: HTMLElement): void {
       // No WebGL here: xterm falls back to its slower renderer on its own.
     }
   }
-  entry.fit.fit();
-  paneSize = { cols: entry.terminal.cols, rows: entry.terminal.rows };
+  fitToPane(id, entry);
   entry.terminal.focus();
 }
 
@@ -202,8 +308,7 @@ export function currentPaneSize(): { cols: number; rows: number } | null {
 export function fitTerminal(id: SessionId): void {
   const entry = entries.get(id);
   if (entry?.opened) {
-    entry.fit.fit();
-    paneSize = { cols: entry.terminal.cols, rows: entry.terminal.rows };
+    fitToPane(id, entry);
   }
 }
 
@@ -225,6 +330,33 @@ export function keepOnlyTerminals(ids: ReadonlyArray<SessionId>): void {
     entry.element.remove();
     entries.delete(id);
   }
+}
+
+/**
+ * What the terminals show, to be saved for the next restart: every one, or
+ * only those that have shown something new since they were last saved.
+ */
+export function terminalScreens(which: 'all' | 'changed'): Array<SessionScreen> {
+  const screens: Array<SessionScreen> = [];
+  for (const [id, entry] of entries) {
+    if (entry.held !== null || entry.asRestored || (which === 'changed' && !entry.changed)) {
+      continue;
+    }
+    entry.changed = false;
+    screens.push({
+      id,
+      // A full-screen program's screen is its own to redraw, and so are the
+      // modes a program switched on: neither belongs to the shell that comes back.
+      screen: entry.serialize.serialize({
+        scrollback: SAVED_SCROLLBACK,
+        excludeAltBuffer: true,
+        excludeModes: true,
+      }),
+      cols: entry.terminal.cols,
+      rows: entry.terminal.rows,
+    });
+  }
+  return screens;
 }
 
 export function setTerminalAppearance(next: Appearance): void {

@@ -1,10 +1,23 @@
+import { statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme, shell } from 'electron';
 import { channels } from '@shared/ipc.ts';
-import type { AppCommand } from '@shared/ipc.ts';
+import type { AppCommand, RestoredSessions, SessionScreen, Settings } from '@shared/ipc.ts';
+import { sessionScreensSchema } from '@shared/schemas.ts';
+import { restorePlan, resumeCommand } from '@shared/session-restore.ts';
 import type { SessionId } from '@shared/types.ts';
 import { openDatabase } from './db/client.ts';
 import { loadGroups, saveGroups } from './db/groups-repo.ts';
+import {
+  deleteSavedSession,
+  loadSavedSessions,
+  loadSelectedSession,
+  saveScreens,
+  saveSelectedSession,
+  saveSession,
+} from './db/sessions-repo.ts';
+import { loadSettings, saveSettings } from './db/settings-repo.ts';
 import { createGroupsStore } from './groups-store.ts';
 import { currentState, registerIpc } from './ipc.ts';
 import { log } from './logger.ts';
@@ -16,6 +29,8 @@ import { startUpdates } from './updates.ts';
 const qaEnabled = process.env['TERMINAL_APP_QA'] === '1';
 // A QA run can keep its window off screen, so it does not get in the way of whoever is at the Mac.
 const hidden = process.env['TERMINAL_APP_HIDDEN'] === '1';
+// A QA run can put a stand-in where Claude Code would be started to resume a conversation.
+const standInAgent = qaEnabled ? process.env['TERMINAL_APP_QA_CLAUDE'] : undefined;
 // QA screenshots are taken at one pixel per point, so they can be laid over the designs.
 if (qaEnabled) {
   app.commandLine.appendSwitch('force-device-scale-factor', '1');
@@ -44,7 +59,43 @@ function send(channel: string, ...args: Array<unknown>): void {
   }
 }
 
-function createWindow(): BrowserWindow {
+/** How long the window gets to say what its terminals show when the app quits. */
+const SCREENS_WAIT_MS = 1500;
+
+/**
+ * Asks the window what every terminal shows right now. Null if there is no
+ * window to ask or it does not answer in time; what was saved earlier then stands.
+ */
+async function collectScreens(): Promise<Array<SessionScreen> | null> {
+  if (!window || window.isDestroyed()) {
+    return null;
+  }
+  return new Promise((resolve) => {
+    const finish = (screens: Array<SessionScreen> | null): void => {
+      clearTimeout(timer);
+      ipcMain.removeListener(channels.sessionScreensAnswer, onAnswer);
+      resolve(screens);
+    };
+    const onAnswer = (_event: unknown, answer: unknown): void => {
+      const checked = sessionScreensSchema.safeParse(answer);
+      finish(checked.success ? checked.data : null);
+    };
+    const timer = setTimeout(() => finish(null), SCREENS_WAIT_MS);
+    ipcMain.on(channels.sessionScreensAnswer, onAnswer);
+    send(channels.sessionScreensWanted);
+  });
+}
+
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** `mayClose` says whether the window can go yet; if not, `onClose` is told it was asked to. */
+function createWindow(mayClose: () => boolean, onClose: () => void): BrowserWindow {
   const created = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -69,6 +120,14 @@ function createWindow(): BrowserWindow {
   if (!hidden) {
     created.once('ready-to-show', () => created.show());
   }
+  // Closing the window quits the app, and the window has to stay until the app
+  // has asked it what its terminals show.
+  created.on('close', (event) => {
+    if (!mayClose()) {
+      event.preventDefault();
+      onClose();
+    }
+  });
   // Links in the terminal open in the browser, never inside the app.
   created.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) {
@@ -105,19 +164,69 @@ async function start(): Promise<void> {
     (error) => log.error('Could not save the groups', error),
   );
 
+  let settings = await loadSettings(database.db);
+  const settingsParts = {
+    get: (): Settings => settings,
+    // What you see is what was chosen, whether or not it could be written down.
+    set: async (next: Settings): Promise<void> => {
+      settings = next;
+      try {
+        await saveSettings(database.db, next);
+      } catch (error) {
+        log.warn('Could not save the settings', error);
+      }
+    },
+  };
+
   const announce = (): void =>
-    send(channels.stateChanged, currentState({ sessions, groups, updates: updateParts }));
+    send(
+      channels.stateChanged,
+      currentState({ sessions, groups, updates: updateParts, settings: settingsParts }),
+    );
+  // Open sessions are kept as they change, so they come back after a restart,
+  // a crash included. A failed write costs only that: the session carries on.
   const sessions = createSessionManager({
     onData: (id: SessionId, data: string) => send(channels.sessionData, id, data),
     onChange: announce,
+    onSave: (session) => {
+      saveSession(database.db, session).catch((error: unknown) =>
+        log.warn('Could not save a session', error),
+      );
+    },
+    onEnd: (id) => {
+      deleteSavedSession(database.db, id).catch((error: unknown) =>
+        log.warn('Could not forget a session that ended', error),
+      );
+    },
   });
 
-  // Quitting waits for every shell to end first. See closeAll for why.
   let readyToQuit = false;
-  const endEverything = async (): Promise<void> => {
-    await sessions.closeAll();
-    database.close();
-    readyToQuit = true;
+  let ending: Promise<void> | null = null;
+
+  const keepScreens = async (screens: Array<SessionScreen>): Promise<void> => {
+    if (readyToQuit) {
+      return;
+    }
+    try {
+      await saveScreens(database.db, screens, Date.now());
+    } catch (error) {
+      log.warn('Could not save what the sessions show', error);
+    }
+  };
+
+  // Quitting first asks the window what its terminals show, then waits for
+  // every shell to end. See closeAll for why.
+  const endEverything = (): Promise<void> => {
+    ending ??= (async () => {
+      const screens = await collectScreens();
+      if (screens) {
+        await keepScreens(screens);
+      }
+      await sessions.closeAll();
+      database.close();
+      readyToQuit = true;
+    })();
+    return ending;
   };
 
   const updates = startUpdates(announce);
@@ -129,10 +238,59 @@ async function start(): Promise<void> {
     },
   };
 
+  // Bring back the sessions that were open when the app last ran.
+  const saved = await loadSavedSessions(database.db);
+  const plan = restorePlan(
+    saved,
+    groups.list().map((group) => group.id),
+    isFolder,
+    homedir(),
+  );
+  // What each session's shell is asked to run to get its agent back, if anything.
+  const resumes = new Map(
+    plan.map((session) => [
+      session.id,
+      settings.resumeAgents ? resumeCommand(session.conversation, standInAgent) : null,
+    ]),
+  );
+  let restored: RestoredSessions = {
+    selectedId: await loadSelectedSession(database.db),
+    // A session whose agent resumes is not shown its old screen: the agent
+    // draws the conversation again, and it would be there twice.
+    screens: saved.flatMap(({ id, screen, screenCols, screenRows, screenSavedAt }) =>
+      screen === null ||
+      screenCols === null ||
+      screenRows === null ||
+      screenSavedAt === null ||
+      (resumes.get(id) ?? null) !== null
+        ? []
+        : [{ id, screen, cols: screenCols, rows: screenRows, savedAt: screenSavedAt }],
+    ),
+  };
+
   registerIpc({
     sessions,
     groups,
     announce,
+    settings: settingsParts,
+    restore: {
+      take: () => {
+        const taken = restored;
+        restored = { selectedId: null, screens: [] };
+        return taken;
+      },
+      saveScreens: keepScreens,
+      noteSelected: (id) => {
+        // As the app quits its sessions end one by one, and the window moves on
+        // to whichever is left. That is not you choosing a session.
+        if (ending) {
+          return;
+        }
+        saveSelectedSession(database.db, id).catch((error: unknown) =>
+          log.warn('Could not save which session is on screen', error),
+        );
+      },
+    },
     updates: updateParts,
     qa: { enabled: qaEnabled, setFailSaves: (fail) => (failSaves = fail) },
   });
@@ -141,10 +299,28 @@ async function start(): Promise<void> {
     () => void updates.checkAndTell(updateParts.install),
   );
 
-  // The app opens with one session, so there is always a terminal to type in.
-  sessions.create(null, null);
-  log.info('First session is running');
-  window = createWindow();
+  for (const session of plan) {
+    // Its shell starts at the size its screen was saved at, so the two agree from the start.
+    const shown = restored.screens.find((screen) => screen.id === session.id);
+    try {
+      sessions.restore(
+        session,
+        shown ? { cols: shown.cols, rows: shown.rows } : null,
+        resumes.get(session.id) ?? null,
+      );
+    } catch (error) {
+      log.warn('Could not bring a session back', error);
+    }
+  }
+  if (sessions.list().length === 0) {
+    // The app opens with one session, so there is always a terminal to type in.
+    sessions.create(null, null);
+  }
+  log.info(`Sessions are running: ${sessions.list().length}, of which restored: ${plan.length}`);
+  window = createWindow(
+    () => readyToQuit,
+    () => app.quit(),
+  );
   log.info('Window is created');
 
   app.on('before-quit', (event) => {

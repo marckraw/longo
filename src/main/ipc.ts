@@ -4,20 +4,30 @@
 import { homedir } from 'node:os';
 import { ipcMain } from 'electron';
 import { channels } from '@shared/ipc.ts';
-import type { AppState, GroupInput, GroupSaveResult } from '@shared/ipc.ts';
+import type {
+  AppState,
+  GroupInput,
+  GroupSaveResult,
+  RestoredSessions,
+  SessionScreen,
+  Settings,
+} from '@shared/ipc.ts';
 import {
   deletedGroupSchema,
   flagSchema,
   groupIdOrNullSchema,
   groupInputSchema,
+  sessionIdOrNullSchema,
   sessionIdSchema,
   sessionNameInputSchema,
   sessionIdsSchema,
+  sessionScreensSchema,
+  settingsSchema,
   terminalSizeOrNullSchema,
   terminalSizeSchema,
   textSchema,
 } from '@shared/schemas.ts';
-import type { DeletedGroup, GroupId } from '@shared/types.ts';
+import type { DeletedGroup, GroupId, SessionId } from '@shared/types.ts';
 import type { GroupsStore } from './groups-store.ts';
 import type { SessionManager } from './sessions/session-manager.ts';
 
@@ -27,6 +37,16 @@ export interface IpcParts {
   /** Tells the window the state changed */
   announce: () => void;
   qa: { enabled: boolean; setFailSaves: (fail: boolean) => void };
+  settings: {
+    get: () => Settings;
+    set: (settings: Settings) => Promise<void>;
+  };
+  restore: {
+    /** What was kept from before the restart. It is handed over once. */
+    take: () => RestoredSessions;
+    saveScreens: (screens: Array<SessionScreen>) => Promise<void>;
+    noteSelected: (id: SessionId | null) => void;
+  };
   updates: {
     /** The version waiting for a restart, or null */
     ready: () => string | null;
@@ -34,13 +54,16 @@ export interface IpcParts {
   };
 }
 
-export function currentState(parts: Pick<IpcParts, 'sessions' | 'groups' | 'updates'>): AppState {
+export function currentState(
+  parts: Pick<IpcParts, 'sessions' | 'groups' | 'updates' | 'settings'>,
+): AppState {
   return {
     sessions: parts.sessions.list(),
     groups: parts.groups.list(),
     saveFailed: parts.groups.saveFailed(),
     home: homedir(),
     updateReady: parts.updates.ready(),
+    settings: parts.settings.get(),
   };
 }
 
@@ -75,7 +98,11 @@ export function registerIpc(parts: IpcParts): void {
     return { ok: true, group };
   };
 
-  ipcMain.handle(channels.stateGet, () => currentState(parts));
+  ipcMain.handle(channels.stateGet, () => {
+    // The window asks for the state once it is listening for what sessions print.
+    sessions.attach();
+    return currentState(parts);
+  });
 
   ipcMain.handle(channels.sessionCreate, (_event, groupId: unknown, size: unknown) =>
     sessions.create(
@@ -102,6 +129,13 @@ export function registerIpc(parts: IpcParts): void {
   });
   ipcMain.on(channels.sessionResize, (_event, id: unknown, size: unknown) => {
     sessions.resize(sessionIdSchema.parse(id), terminalSizeSchema.parse(size));
+  });
+  ipcMain.handle(channels.sessionRestored, () => parts.restore.take());
+  ipcMain.handle(channels.sessionSaveScreens, (_event, screens: unknown) =>
+    parts.restore.saveScreens(sessionScreensSchema.parse(screens)),
+  );
+  ipcMain.on(channels.sessionSelected, (_event, id: unknown) => {
+    parts.restore.noteSelected(sessionIdOrNullSchema.parse(id));
   });
 
   ipcMain.handle(channels.groupCreate, async (_event, input: unknown) => {
@@ -140,6 +174,11 @@ export function registerIpc(parts: IpcParts): void {
   });
   ipcMain.handle(channels.groupRetrySave, async () => {
     await groups.retrySave();
+    announce();
+  });
+
+  ipcMain.handle(channels.settingsSet, async (_event, settings: unknown) => {
+    await parts.settings.set(settingsSchema.parse(settings));
     announce();
   });
 

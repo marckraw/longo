@@ -49,12 +49,20 @@ export function programName(command: string): string {
  * some tools is only a version number.
  */
 export function foregroundOf(shellPid: number, table: Map<number, ProcessRow>): string | null {
+  return foregroundProcessOf(shellPid, table)?.name ?? null;
+}
+
+/** The same program, with its process id: what an agent's own records are filed under. */
+export function foregroundProcessOf(
+  shellPid: number,
+  table: Map<number, ProcessRow>,
+): { pid: number; name: string } | null {
   const shell = table.get(shellPid);
   if (!shell) {
     return null;
   }
   const leader = table.get(shell.foregroundGroup) ?? shell;
-  return programName(leader.command);
+  return { pid: leader.pid, name: programName(leader.command) };
 }
 
 /** Reads `lsof -a -d cwd -Fpn` output into a folder per process id. */

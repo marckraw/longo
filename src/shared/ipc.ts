@@ -7,6 +7,9 @@ import type {
   appStateSchema,
   groupInputSchema,
   groupSaveResultSchema,
+  restoredSessionsSchema,
+  sessionScreenSchema,
+  settingsSchema,
   terminalSizeSchema,
 } from './schemas.ts';
 import type { DeletedGroup, GroupId, SessionId, SessionInfo } from './types.ts';
@@ -18,6 +21,16 @@ export type GroupInput = z.infer<typeof groupInputSchema>;
 export type GroupSaveResult = z.infer<typeof groupSaveResultSchema>;
 export type TerminalSize = z.infer<typeof terminalSizeSchema>;
 export type AppCommand = z.infer<typeof appCommandSchema>;
+
+/**
+ * The size a shell starts at when nobody knows the pane's size yet. Its
+ * terminal starts at the same size, so that what the shell prints before it is
+ * shown is laid out for the terminal that receives it.
+ */
+export const STARTING_SIZE: TerminalSize = { cols: 100, rows: 30 };
+export type SessionScreen = z.infer<typeof sessionScreenSchema>;
+export type RestoredSessions = z.infer<typeof restoredSessionsSchema>;
+export type Settings = z.infer<typeof settingsSchema>;
 
 export interface AppApi {
   /** True when the app was started for an automated QA run */
@@ -37,6 +50,18 @@ export interface AppApi {
     write: (id: SessionId, data: string) => void;
     resize: (id: SessionId, size: TerminalSize) => void;
     onData: (listener: (id: SessionId, data: string) => void) => Unsubscribe;
+    /**
+     * What was kept of the sessions that came back from before a restart: what
+     * their terminals showed, and which one was on screen. It answers once, when
+     * the window opens; asked again it has nothing.
+     */
+    restored: () => Promise<RestoredSessions>;
+    /** Saves what some sessions' terminals show, for the next restart */
+    saveScreens: (screens: Array<SessionScreen>) => Promise<void>;
+    /** Says which session is on screen, so the same one is after a restart */
+    noteSelected: (id: SessionId | null) => void;
+    /** The app is about to quit, and asks what every terminal shows */
+    onScreensWanted: (answer: () => Array<SessionScreen>) => Unsubscribe;
   };
   groups: {
     create: (input: GroupInput) => Promise<GroupSaveResult>;
@@ -50,8 +75,12 @@ export interface AppApi {
   commands: {
     onCommand: (listener: (command: AppCommand) => void) => Unsubscribe;
   };
+  settings: {
+    /** Changes the settings. It takes effect at once and is kept. */
+    set: (settings: Settings) => Promise<void>;
+  };
   updates: {
-    /** Ends every session, then restarts into the update that is waiting */
+    /** Saves the sessions and ends their shells, then restarts into the update that is waiting */
     install: () => Promise<void>;
   };
   /** Switches for automated QA runs. They do nothing unless `qa` is true. */
@@ -73,12 +102,18 @@ export const channels = {
   sessionWrite: 'session:write',
   sessionResize: 'session:resize',
   sessionData: 'session:data',
+  sessionRestored: 'session:restored',
+  sessionSaveScreens: 'session:save-screens',
+  sessionSelected: 'session:selected',
+  sessionScreensWanted: 'session:screens-wanted',
+  sessionScreensAnswer: 'session:screens-answer',
   groupCreate: 'group:create',
   groupUpdate: 'group:update',
   groupSetCollapsed: 'group:set-collapsed',
   groupRemove: 'group:remove',
   groupRestore: 'group:restore',
   groupRetrySave: 'group:retry-save',
+  settingsSet: 'settings:set',
   qaFailSaves: 'qa:fail-saves',
   updateInstall: 'update:install',
   command: 'app:command',

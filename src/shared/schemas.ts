@@ -34,6 +34,12 @@ export const deletedGroupSchema = z.object({
   sessionIds: z.array(z.string()),
 });
 
+/** What you can change in Settings. */
+export const settingsSchema = z.object({
+  /** After a restart, start again the agents that were running, with their conversations */
+  resumeAgents: z.boolean(),
+});
+
 export const appStateSchema = z.object({
   sessions: z.array(sessionInfoSchema),
   groups: z.array(groupSchema),
@@ -43,6 +49,7 @@ export const appStateSchema = z.object({
   home: z.string(),
   /** The version of an update that has been downloaded and is waiting for a restart, or null */
   updateReady: z.string().nullable(),
+  settings: settingsSchema,
 });
 
 export const groupInputSchema = z.object({
@@ -71,11 +78,32 @@ export const appCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('new-session') }),
   z.object({ type: z.literal('new-group') }),
   z.object({ type: z.literal('close-session') }),
+  z.object({ type: z.literal('open-settings') }),
   z.object({ type: z.literal('select-session'), index: z.number().int() }),
 ]);
 
+/** The longest saved screen that is accepted. Far more than a terminal's scrollback comes to. */
+const SCREEN_MAX = 16_000_000;
+
+/** What a session's terminal shows, as text a terminal can replay, and the size it was taken at. */
+export const sessionScreenSchema = z.object({
+  id: z.string(),
+  screen: z.string().max(SCREEN_MAX),
+  cols: z.number().int().min(2),
+  rows: z.number().int().min(1),
+});
+export const sessionScreensSchema = z.array(sessionScreenSchema);
+
+/** What was kept, besides the sessions themselves, to put the window back as it was. */
+export const restoredSessionsSchema = z.object({
+  /** The session that was on screen, or null */
+  selectedId: z.string().nullable(),
+  screens: z.array(sessionScreenSchema.extend({ savedAt: z.number() })),
+});
+
 export const terminalSizeOrNullSchema = terminalSizeSchema.nullable();
 export const sessionIdSchema = z.string();
+export const sessionIdOrNullSchema = z.string().nullable();
 /** A name for a session as typed, or null to go back to the automatic name */
 export const sessionNameInputSchema = z.string().max(200).nullable();
 export const groupIdOrNullSchema = z.string().nullable();

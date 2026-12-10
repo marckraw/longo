@@ -2,7 +2,7 @@
 // only ever replaced whole; everything else here is the window's own.
 
 import { create } from 'zustand';
-import type { AppState } from '@shared/ipc.ts';
+import type { AppState, Settings } from '@shared/ipc.ts';
 import { initialStatus, reduceStatus } from '@shared/session-state.ts';
 import type { SessionSignal, SessionStatus } from '@shared/session-state.ts';
 import type { Group, GroupId, SessionId, SessionInfo } from '@shared/types.ts';
@@ -11,6 +11,7 @@ export type OpenDialog =
   | { kind: 'new-group'; sessionIds: Array<SessionId> }
   | { kind: 'edit-group'; groupId: GroupId }
   | { kind: 'close-all'; groupId: GroupId }
+  | { kind: 'settings' }
   | null;
 
 interface Store {
@@ -18,6 +19,7 @@ interface Store {
   groups: Array<Group>;
   saveFailed: boolean;
   home: string;
+  settings: Settings;
   selectedId: SessionId | null;
   statuses: Record<SessionId, SessionStatus>;
   dialog: OpenDialog;
@@ -70,6 +72,8 @@ export const useAppStore = create<Store>((set, get) => ({
   groups: [],
   saveFailed: false,
   home: '',
+  // Until the main process says what they are.
+  settings: { resumeAgents: true },
   selectedId: null,
   statuses: {},
   dialog: null,
@@ -100,6 +104,7 @@ export const useAppStore = create<Store>((set, get) => ({
       groups: state.groups,
       saveFailed: state.saveFailed,
       home: state.home,
+      settings: state.settings,
       statuses: nextStatuses,
       selectedId: stillThere ? wanted : (ordered.at(-1)?.id ?? null),
     });

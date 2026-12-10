@@ -1,7 +1,7 @@
 // Keeps the app up to date. It asks GitHub for a newer release, downloads it in
 // the background, and tells the window when it is ready. Nothing restarts on its
-// own: a restart ends every session, so that is always the user's call. An
-// update that is ignored is installed the next time the app quits.
+// own: a restart stops whatever the sessions are running, so that is always the
+// user's call. An update that is ignored is installed the next time the app quits.
 
 import { app, dialog } from 'electron';
 import electronUpdater from 'electron-updater';
@@ -14,7 +14,7 @@ const CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
 export interface Updates {
   /** The version that has been downloaded and is waiting for a restart, or null */
   ready: () => string | null;
-  /** Restarts into the waiting update. The caller has to end the sessions first. */
+  /** Restarts into the waiting update. The caller has to save and end the sessions first. */
   restartIntoUpdate: () => void;
   /**
    * Checks now, because the user asked, and tells them what it found. If an
@@ -69,7 +69,7 @@ export function startUpdates(onReady: () => void): Updates {
       const { response } = await dialog.showMessageBox({
         type: 'info',
         message: `Version ${readyVersion} is ready`,
-        detail: 'Restarting ends your sessions.',
+        detail: 'Restarting stops whatever your sessions are running. The sessions come back.',
         buttons: ['Restart', 'Later'],
         defaultId: 0,
         cancelId: 1,

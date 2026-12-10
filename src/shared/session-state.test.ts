@@ -83,6 +83,30 @@ describe('reduceStatus', () => {
     const exited = run([[9000, { type: 'foreground', foreground: 'zsh' }]], titled);
     expect(exited).toMatchObject({ state: 'idle', agent: false, topic: '' });
   });
+
+  it('names an agent for the title it set before it was noticed, as one resuming does', () => {
+    const resumed = run([
+      [500, { type: 'title', title: '✳ Graph view' }],
+      [3000, { type: 'foreground', foreground: 'claude' }],
+    ]);
+    expect(resumed).toMatchObject({ agent: true, topic: 'Graph view' });
+  });
+
+  it("does not take the shell's own title for an agent's topic", () => {
+    const started = run([
+      [500, { type: 'title', title: 'marckraw@mac: ~/Projects' }],
+      [3000, { type: 'foreground', foreground: 'claude' }],
+    ]);
+    expect(started.topic).toBe('');
+
+    // Nor a topic left behind by something that ran earlier.
+    const later = run([
+      [500, { type: 'title', title: '✳ An older task' }],
+      [900, { type: 'title', title: 'marckraw@mac: ~/Projects' }],
+      [3000, { type: 'foreground', foreground: 'claude' }],
+    ]);
+    expect(later.topic).toBe('');
+  });
 });
 
 const TICK_MS = 1000;

@@ -8,8 +8,11 @@ import { useAppStore } from './store/app-store.ts';
 import {
   connectTerminals,
   keepOnlyTerminals,
+  prepareTerminals,
   readTerminalText,
+  restoreScreens,
   setTerminalAppearance,
+  terminalScreens,
   writeToTerminal,
 } from './terminal/terminal-registry.ts';
 
@@ -24,15 +27,18 @@ function followSystemAppearance(): void {
   dark.addEventListener('change', apply);
 }
 
+/** How often what the terminals show is saved, so that little is lost if the app dies. */
+const SAVE_SCREENS_MS = 30_000;
+
 let announcedUpdate: string | null = null;
 
-/** Says once that an update is waiting. Restarting ends every session, so it is offered, never done. */
+/** Says once that an update is waiting. Restarting stops what sessions are running, so it is offered, never done. */
 function announceUpdate(version: string | null): void {
   if (version === null || version === announcedUpdate) {
     return;
   }
   announcedUpdate = version;
-  toast(`Version ${version} is ready. Restarting ends your sessions.`, {
+  toast(`Version ${version} is ready. Restarting stops what your sessions are running.`, {
     duration: Number.POSITIVE_INFINITY,
     action: {
       label: 'Restart',
@@ -52,6 +58,26 @@ async function start(): Promise<void> {
     resize: (id, cols, rows) => window.api.sessions.resize(id, { cols, rows }),
     signal: (id, signal) => store.getState().signal(id, signal),
   });
+
+  // What came back from before a restart has to be in hand before the sessions print anything.
+  const restored = await window.api.sessions.restored();
+  restoreScreens(restored.screens);
+  if (restored.selectedId !== null) {
+    store.getState().select(restored.selectedId);
+  }
+  store.subscribe((state, before) => {
+    if (state.selectedId !== before.selectedId) {
+      window.api.sessions.noteSelected(state.selectedId);
+    }
+  });
+  window.api.sessions.onScreensWanted(() => terminalScreens('all'));
+  window.setInterval(() => {
+    const screens = terminalScreens('changed');
+    if (screens.length > 0) {
+      void window.api.sessions.saveScreens(screens);
+    }
+  }, SAVE_SCREENS_MS);
+
   window.api.sessions.onData(writeToTerminal);
   window.api.state.onChange((state) => {
     announceUpdate(state.updateReady);
@@ -59,6 +85,7 @@ async function start(): Promise<void> {
     keepOnlyTerminals(state.sessions.map((session) => session.id));
   });
   const initial = await window.api.state.get();
+  prepareTerminals(initial.sessions.map((session) => session.id));
   store.getState().applyState(initial);
   announceUpdate(initial.updateReady);
 

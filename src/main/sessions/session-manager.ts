@@ -5,12 +5,15 @@ import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import { spawn } from 'node-pty';
 import type { IPty } from 'node-pty';
+import { STARTING_SIZE } from '@shared/ipc.ts';
 import type { TerminalSize } from '@shared/ipc.ts';
 import { tidySessionName } from '@shared/session-labels.ts';
+import type { RestorableSession } from '@shared/session-restore.ts';
 import type { GroupId, SessionId, SessionInfo } from '@shared/types.ts';
 import { log } from '../logger.ts';
+import { readConversation } from './claude-conversations.ts';
 import {
-  foregroundOf,
+  foregroundProcessOf,
   readProcessTable,
   readWorkingFolders,
   settledForeground,
@@ -18,6 +21,13 @@ import {
 
 interface LiveSession {
   info: SessionInfo;
+  /** The conversation its agent holds, as far as is known, or null with no agent running */
+  conversation: string | null;
+  /**
+   * Until when a conversation is kept although no agent is seen: the agent that
+   * was asked to resume it takes a moment to start.
+   */
+  resumingUntil: number;
   pty: IPty;
   /** The foreground program found on the last check, shown only once it has stayed */
   lastSeenForeground: string;
@@ -31,12 +41,30 @@ export interface SessionEvents {
   onData: (id: SessionId, data: string) => void;
   /** The list of sessions, or something about one of them, changed */
   onChange: () => void;
+  /** A session started, or something that is kept about it changed */
+  onSave: (session: RestorableSession) => void;
+  /** A session ended for good. Not called for the sessions the app ends as it quits. */
+  onEnd: (id: SessionId) => void;
 }
 
 export interface SessionManager {
   list: () => Array<SessionInfo>;
-  /** Starts a shell. Without a size it starts at 100 by 30 and is resized once it is shown. */
+  /** Starts a shell. Without a size it starts at the starting size and is resized once it is shown. */
   create: (groupId: GroupId | null, size: TerminalSize | null) => SessionInfo;
+  /**
+   * Brings back a session from before a restart: the same session, with a new
+   * shell. `run` is typed into that shell once it is ready, to resume its agent.
+   */
+  restore: (
+    session: RestorableSession,
+    size: TerminalSize | null,
+    run: string | null,
+  ) => SessionInfo;
+  /**
+   * Says the window is listening. Until then what the sessions print is held
+   * back, so that nothing a shell says while the window loads is lost.
+   */
+  attach: () => void;
   close: (id: SessionId) => void;
   write: (id: SessionId, data: string) => void;
   resize: (id: SessionId, size: TerminalSize) => void;
@@ -51,7 +79,8 @@ export interface SessionManager {
   /**
    * Ends every session and resolves once their shells have gone. The app must
    * wait for this before it quits: a shell that reports its exit while the app
-   * is already shutting down crashes the shell bridge.
+   * is already shutting down crashes the shell bridge. Sessions ended this way
+   * stay saved, so they come back when the app next starts.
    */
   closeAll: () => Promise<void>;
 }
@@ -62,6 +91,14 @@ const FLUSH_MS = 6;
 /** How long a shell gets to exit on its own when the app quits. */
 const STUBBORN_SHELL_MS = 800;
 const GIVE_UP_MS = 2000;
+/** A shell that has printed its prompt and then nothing for this long is ready to be typed into. */
+const READY_QUIET_MS = 400;
+/** A shell that never goes quiet is typed into anyway after this long; it reads it when it can. */
+const READY_WAIT_MS = 8000;
+/** How long an agent gets to start after it was asked to resume. */
+const RESUME_GRACE_MS = 20_000;
+/** The one agent whose conversations can be told and resumed, for now. */
+const RESUMABLE_AGENT = 'claude';
 
 /** The environment a session's shell starts with. */
 function shellEnvironment() {
@@ -81,11 +118,15 @@ export function createSessionManager(events: SessionEvents): SessionManager {
   const sessions = new Map<SessionId, LiveSession>();
   /** Called once the last session has gone, while the app is waiting to quit */
   let whenEmpty: (() => void) | null = null;
+  /** True once the window has said it is listening */
+  let attached = false;
+  /** True once the app is quitting: sessions that end now are not forgotten */
+  let closing = false;
   const shell = process.env['SHELL'] ?? '/bin/zsh';
 
   const flush = (session: LiveSession): void => {
     session.flushTimer = null;
-    if (session.pending === '') {
+    if (session.pending === '' || !attached) {
       return;
     }
     const data = session.pending;
@@ -102,21 +143,109 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       clearTimeout(session.flushTimer);
     }
     sessions.delete(id);
+    if (!closing) {
+      events.onEnd(id);
+    }
     events.onChange();
     if (sessions.size === 0) {
       whenEmpty?.();
     }
   };
 
+  /** Keeps the part of a session that outlives the app. */
+  const save = (session: LiveSession): void => {
+    const { id, groupId, givenName, cwd, createdAt } = session.info;
+    events.onSave({ id, groupId, givenName, cwd, createdAt, conversation: session.conversation });
+  };
+
+  /** Types a command into a session's shell once the shell has started and gone quiet. */
+  const typeWhenReady = (session: LiveSession, command: string): void => {
+    let typed = false;
+    let quiet: NodeJS.Timeout | null = null;
+    const type = (): void => {
+      if (typed) {
+        return;
+      }
+      typed = true;
+      if (quiet) {
+        clearTimeout(quiet);
+      }
+      clearTimeout(waited);
+      heard.dispose();
+      if (sessions.get(session.info.id) === session && !closing) {
+        session.pty.write(`${command}\r`);
+      }
+    };
+    const heard = session.pty.onData(() => {
+      if (quiet) {
+        clearTimeout(quiet);
+      }
+      quiet = setTimeout(type, READY_QUIET_MS);
+    });
+    const waited = setTimeout(type, READY_WAIT_MS);
+  };
+
+  const start = (record: RestorableSession, size: TerminalSize | null): LiveSession => {
+    // A login shell, so the session has the same PATH and setup as any other terminal.
+    const pty = spawn(shell, ['-l'], {
+      name: 'xterm-256color',
+      cols: size && size.cols >= 2 ? size.cols : STARTING_SIZE.cols,
+      rows: size && size.rows >= 1 ? size.rows : STARTING_SIZE.rows,
+      cwd: record.cwd,
+      env: shellEnvironment(),
+    });
+    const shellName = basename(shell);
+    const { conversation, ...kept } = record;
+    const session: LiveSession = {
+      info: { ...kept, shellName, foreground: shellName },
+      conversation,
+      resumingUntil: 0,
+      pty,
+      lastSeenForeground: shellName,
+      pending: '',
+      flushTimer: null,
+    };
+    sessions.set(session.info.id, session);
+
+    pty.onData((data) => {
+      session.pending += data;
+      session.flushTimer ??= setTimeout(() => flush(session), FLUSH_MS);
+    });
+    pty.onExit(() => {
+      flush(session);
+      remove(session.info.id);
+    });
+
+    save(session);
+    events.onChange();
+    return session;
+  };
+
   const poll = async (): Promise<void> => {
     if (sessions.size === 0) {
       return;
     }
-    const pids = [...sessions.values()].map((session) => session.pty.pid);
+    const live = [...sessions.values()];
+    const pids = live.map((session) => session.pty.pid);
     const [table, folders] = await Promise.all([readProcessTable(), readWorkingFolders(pids)]);
+    // What each session's agent is working on, read from the agent's own records.
+    const conversations = await Promise.all(
+      live.map(async (session) => {
+        const running = foregroundProcessOf(session.pty.pid, table);
+        return running?.name.toLocaleLowerCase() === RESUMABLE_AGENT
+          ? { agent: true, conversation: await readConversation(running.pid) }
+          : { agent: false, conversation: null };
+      }),
+    );
+    if (closing) {
+      return;
+    }
     let changed = false;
-    for (const session of sessions.values()) {
-      const seenNow = foregroundOf(session.pty.pid, table) ?? session.info.foreground;
+    for (const [index, session] of live.entries()) {
+      if (sessions.get(session.info.id) !== session) {
+        continue;
+      }
+      const seenNow = foregroundProcessOf(session.pty.pid, table)?.name ?? session.info.foreground;
       const foreground = settledForeground(
         session.info.foreground,
         session.lastSeenForeground,
@@ -125,9 +254,23 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       );
       session.lastSeenForeground = seenNow;
       const cwd = folders.get(session.pty.pid) ?? session.info.cwd;
-      if (foreground !== session.info.foreground || cwd !== session.info.cwd) {
+      const found = conversations[index] ?? { agent: false, conversation: null };
+      // An agent that was asked to resume keeps its conversation while it starts,
+      // and one whose records cannot be read keeps the one it was resumed with.
+      const starting = !found.agent && Date.now() < session.resumingUntil;
+      const conversation =
+        starting || (found.agent && found.conversation === null)
+          ? session.conversation
+          : found.conversation;
+      const moved = cwd !== session.info.cwd;
+      const turned = conversation !== session.conversation;
+      if (foreground !== session.info.foreground || moved) {
         session.info = { ...session.info, foreground, cwd };
         changed = true;
+      }
+      session.conversation = conversation;
+      if (moved || turned) {
+        save(session);
       }
     }
     if (changed) {
@@ -143,45 +286,36 @@ export function createSessionManager(events: SessionEvents): SessionManager {
   return {
     list: () => [...sessions.values()].map((session) => session.info),
 
-    create: (groupId, size) => {
-      const cwd = homedir();
-      // A login shell, so the session has the same PATH and setup as any other terminal.
-      const pty = spawn(shell, ['-l'], {
-        name: 'xterm-256color',
-        cols: size && size.cols >= 2 ? size.cols : 100,
-        rows: size && size.rows >= 1 ? size.rows : 30,
-        cwd,
-        env: shellEnvironment(),
-      });
-      const shellName = basename(shell);
-      const session: LiveSession = {
-        info: {
+    create: (groupId, size) =>
+      start(
+        {
           id: randomUUID(),
           groupId,
           givenName: null,
-          shellName,
-          foreground: shellName,
-          cwd,
+          cwd: homedir(),
           createdAt: Date.now(),
+          conversation: null,
         },
-        pty,
-        lastSeenForeground: shellName,
-        pending: '',
-        flushTimer: null,
-      };
-      sessions.set(session.info.id, session);
+        size,
+      ).info,
 
-      pty.onData((data) => {
-        session.pending += data;
-        session.flushTimer ??= setTimeout(() => flush(session), FLUSH_MS);
-      });
-      pty.onExit(() => {
-        flush(session);
-        remove(session.info.id);
-      });
-
-      events.onChange();
+    restore: (record, size, run) => {
+      const session = start(record, size);
+      if (run !== null) {
+        session.resumingUntil = Date.now() + RESUME_GRACE_MS;
+        typeWhenReady(session, run);
+      }
       return session.info;
+    },
+
+    attach: () => {
+      attached = true;
+      for (const session of sessions.values()) {
+        if (session.flushTimer) {
+          clearTimeout(session.flushTimer);
+        }
+        flush(session);
+      }
     },
 
     close: (id) => {
@@ -206,6 +340,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
         return;
       }
       session.info = { ...session.info, groupId };
+      save(session);
       events.onChange();
     },
 
@@ -216,6 +351,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
         return;
       }
       session.info = { ...session.info, givenName };
+      save(session);
       events.onChange();
     },
 
@@ -225,8 +361,10 @@ export function createSessionManager(events: SessionEvents): SessionManager {
         const shouldBeIn = members.has(session.info.id);
         if (shouldBeIn && session.info.groupId !== groupId) {
           session.info = { ...session.info, groupId };
+          save(session);
         } else if (!shouldBeIn && session.info.groupId === groupId) {
           session.info = { ...session.info, groupId: null };
+          save(session);
         }
       }
       events.onChange();
@@ -239,6 +377,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
           continue;
         }
         session.info = { ...session.info, groupId: null };
+        save(session);
         released.push(session.info.id);
       }
       events.onChange();
@@ -247,6 +386,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
 
     closeAll: () =>
       new Promise<void>((resolve) => {
+        closing = true;
         clearInterval(timer);
         if (sessions.size === 0) {
           resolve();

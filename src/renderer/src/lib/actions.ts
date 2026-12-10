@@ -2,6 +2,7 @@
 // wording of a message or the order of two steps lives in one place.
 
 import { toast } from 'sonner';
+import type { Settings } from '@shared/ipc.ts';
 import type { Group, GroupId, SessionId } from '@shared/types.ts';
 import { useAppStore } from '@/store/app-store.ts';
 import { currentPaneSize } from '@/terminal/terminal-registry.ts';
@@ -21,6 +22,10 @@ export async function moveSession(id: SessionId, groupId: GroupId | null): Promi
 
 export async function renameSession(id: SessionId, name: string | null): Promise<void> {
   await window.api.sessions.rename(id, name);
+}
+
+export async function changeSettings(settings: Settings): Promise<void> {
+  await window.api.settings.set(settings);
 }
 
 export async function setGroupCollapsed(group: Group, collapsed: boolean): Promise<void> {
