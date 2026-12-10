@@ -366,7 +366,12 @@ export function setTerminalAppearance(next: Appearance): void {
   }
 }
 
-/** What a session's terminal shows right now, as plain text. For QA runs. */
+/**
+ * What a session's terminal shows right now, as plain text. For QA runs. A line
+ * too long for the terminal is read as the one line it is, however many rows it
+ * takes: where it wraps depends on the width of the window and the length of
+ * the prompt, and neither is the same on every Mac.
+ */
 export function readTerminalText(id: SessionId): string {
   const entry = entries.get(id);
   if (!entry) {
@@ -375,7 +380,15 @@ export function readTerminalText(id: SessionId): string {
   const buffer = entry.terminal.buffer.active;
   const lines: Array<string> = [];
   for (let row = 0; row < buffer.length; row++) {
-    lines.push(buffer.getLine(row)?.translateToString(true) ?? '');
+    const line = buffer.getLine(row);
+    const carriesOn = buffer.getLine(row + 1)?.isWrapped === true;
+    // A row that carries on into the next keeps the spaces at its end: they are part of the line.
+    const text = line?.translateToString(!carriesOn) ?? '';
+    if (line?.isWrapped === true && lines.length > 0) {
+      lines[lines.length - 1] += text;
+    } else {
+      lines.push(text);
+    }
   }
   return lines.join('\n').trimEnd();
 }

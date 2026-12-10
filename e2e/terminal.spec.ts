@@ -15,6 +15,13 @@ test('opens with one session and runs what you type', async () => {
     await expect.poll(() => terminalText(page, id)).toContain('hello-from-qa\n');
 
     await shot(page, 'terminal-first-session');
+
+    // A line too long for the terminal is read back as one line, wherever it wrapped.
+    await page.keyboard.type(`echo ${'wide-'.repeat(60)}end-of-the-line`);
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() => terminalText(page, id))
+      .toContain(`\n${'wide-'.repeat(60)}end-of-the-line\n`);
   } finally {
     await app.close();
   }

@@ -39,6 +39,15 @@ function count(text: string, part: string): number {
   return text.split(part).length - 1;
 }
 
+/**
+ * A screen with its spaces and line ends taken out. A command line as long as
+ * the one that resumes the stand-in wraps on a Mac with a long prompt, and a
+ * shell may break it anywhere, in the middle of a word too.
+ */
+function squashed(text: string): string {
+  return text.replaceAll(/\s+/g, '');
+}
+
 test('an agent that was running is resumed after a restart, unless Settings says not to', async () => {
   test.setTimeout(150_000);
   const env = {
@@ -102,8 +111,10 @@ test('an agent that was running is resumed after a restart, unless Settings says
     expect(count(shown, `resumed conversation ${conversation}`)).toBe(1);
     expect(shown.indexOf('resumed conversation')).toBeLessThan(shown.indexOf(NOTICE));
     // The one resume on screen is the old one, above the notice. None was typed since.
-    expect(count(shown, '--resume')).toBe(1);
-    expect(shown.indexOf('--resume')).toBeLessThan(shown.indexOf(NOTICE));
+    expect(count(squashed(shown), '--resume')).toBe(1);
+    expect(squashed(shown).indexOf('--resume')).toBeLessThan(
+      squashed(shown).indexOf(squashed(NOTICE)),
+    );
     expect(await runsAgent(page, id)).toBe(false);
 
     // The setting itself was kept, and can be switched back on.
@@ -123,8 +134,10 @@ test('an agent that was running is resumed after a restart, unless Settings says
     await expect.poll(() => terminalText(page, id)).toContain(NOTICE);
     await page.waitForTimeout(2500);
     const shown = await terminalText(page, id);
-    expect(count(shown, '--resume')).toBe(1);
-    expect(shown.indexOf('--resume')).toBeLessThan(shown.indexOf(NOTICE));
+    expect(count(squashed(shown), '--resume')).toBe(1);
+    expect(squashed(shown).indexOf('--resume')).toBeLessThan(
+      squashed(shown).indexOf(squashed(NOTICE)),
+    );
     expect(await runsAgent(page, id)).toBe(false);
     const { resume } = await openSettings(app, page);
     await expect(resume).toBeChecked();
