@@ -2,14 +2,19 @@
 
 The words this project uses, each with one meaning. When a word is used differently in a design, an issue or the code, either that usage is wrong or this file is: fix one of them.
 
-Status: first draft, 9 December 2026. Every definition here is a proposal taken from the first design draft. Nothing is agreed until we have gone through it together.
+Status: second draft, 9 December 2026. Session and group are agreed. Everything else is still a proposal from the first design draft.
 
 ## What runs
 
 **Session**
 One running terminal: a single shell process together with its screen and its scrollback. It starts when you open it and ends when its shell exits. A session is the unit the sidebar lists, one row each.
 
+A session is not tied to a folder. You can `cd` anywhere in it and do whatever you would do in any terminal.
+
 A session is not a conversation with an agent. An agent can start, finish and start again inside the same session, and the session carries on. See *Conversation*.
+
+**Current folder**
+The folder a session's shell is in right now. It changes whenever you `cd`. It is a fact about the session at this moment, not something the session belongs to.
 
 **Shell**
 The command-line program a session runs first, such as zsh. Every session has exactly one.
@@ -29,11 +34,15 @@ The agent's own record of one piece of work: the thing Claude Code calls a "sess
 **Topic**
 The short title an agent gives its current conversation, such as "Graph view". An agent session's row is named after its topic.
 
-**Project**
-A folder on disk that sessions are grouped under, named by the folder (`ef-brain`). A session belongs to the project whose folder it was started in.
+## How sessions are organised
 
-**Host**
-A machine other than this Mac that a session is connected to over SSH, such as `anton-prod-vps`. A session on a host is grouped under the host instead of a project.
+**Group**
+A named set of sessions that you make yourself. You create a group, give it a name and put sessions in it. That is all a group is for now.
+
+A group is not tied to a folder, a repository, a host or anything else. A group will be able to carry more fields and connections later, and nothing should assume them yet.
+
+**Ungrouped session**
+A session that is in no group. A session is in one group or in none.
 
 ## What you see
 
@@ -41,10 +50,10 @@ A machine other than this Mac that a session is connected to over SSH, such as `
 The app's one macOS window. It holds the sidebar and the panes.
 
 **Sidebar**
-The column on the left that lists every session, grouped by project or host.
+The column on the left that lists every session, group by group.
 
-**Group**
-A set of rows under one heading in the sidebar: all the sessions of one project, or of one host. The heading shows the project's name and its git branch.
+**Group heading**
+The line in the sidebar that shows a group's name, above that group's rows.
 
 **Row**
 One session's entry in the sidebar. It shows a marker for the session's state, a name, a detail line and a shortcut.
@@ -62,7 +71,7 @@ The small shape at the start of a row that shows the session's state. Each state
 The area of the window that shows one session's screen. The first draft shows a single pane.
 
 **Pane bar**
-The strip above a pane that says which session and branch it shows.
+The strip above a pane that says which session it shows and that session's current folder.
 
 **Screen**
 What a session has printed and is printing: the terminal content inside a pane.
@@ -99,11 +108,12 @@ A message a program sends to the terminal that is not text to display, such as a
 | Tab | It is iTerm's word, and we have no tab bar | Session, or row when you mean its entry in the sidebar |
 | Session, for an agent's record of work | It collides with our own session | Conversation |
 | Terminal, on its own | It could mean the app, a pane or the engine | The word for the one you mean |
+| Project, for a group | A group is not tied to a repository or a folder | Group |
 
 ## Not decided yet
 
 - **Splits.** The first draft has split buttons in the pane bar, but a session is defined as one row. If two sessions are shown side by side, is that still two rows, or does a row become a layout of several sessions?
 - **When Done clears.** Does a session stay Done until you look at it, until you type in it, or for a fixed time?
-- **What a project is.** The folder the session was started in, or the root of the git repo that folder is in? They differ in a monorepo.
-- **A session that changes folder.** If you `cd` to another project, does the session move to that group?
+- **Where ungrouped sessions sit.** The design draft lists them first, under no heading.
+- **Order.** Are groups, and the sessions inside one, kept in the order you made them, or can you rearrange them by hand?
 - **The app's name.** "Terminal app" is a working title.
