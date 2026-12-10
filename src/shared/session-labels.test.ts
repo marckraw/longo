@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { duration, sessionDetail, sessionName, shortFolder } from './session-labels.ts';
+import { initialStatus } from './session-state.ts';
+import type { SessionStatus } from './session-state.ts';
+import type { SessionInfo } from './types.ts';
+
+const home = '/Users/me';
+const shell: SessionInfo = {
+  id: 's',
+  groupId: null,
+  shellName: 'zsh',
+  foreground: 'zsh',
+  cwd: '/Users/me/Downloads',
+  createdAt: 0,
+};
+const agent = (extra: Partial<SessionStatus>): SessionStatus => ({
+  ...initialStatus(0),
+  agent: true,
+  lastOutputAt: 1,
+  ...extra,
+});
+
+describe('sessionName', () => {
+  it('names a shell session for what it runs', () => {
+    expect(sessionName(shell, initialStatus(0))).toBe('zsh');
+    expect(sessionName({ ...shell, foreground: 'npm' }, initialStatus(0))).toBe('npm');
+  });
+
+  it('names an agent session for its topic, or the agent until it has one', () => {
+    const info = { ...shell, foreground: 'claude' };
+    expect(sessionName(info, agent({ topic: 'Graph view' }))).toBe('Graph view');
+    expect(sessionName(info, agent({}))).toBe('claude');
+  });
+});
+
+describe('sessionDetail', () => {
+  it('says where a shell is and whether it is busy', () => {
+    expect(sessionDetail(shell, initialStatus(0), 0, home)).toBe('Idle in ~/Downloads');
+    expect(sessionDetail({ ...shell, foreground: 'npm' }, initialStatus(0), 0, home)).toBe(
+      'Running in ~/Downloads',
+    );
+  });
+
+  it('describes each agent state', () => {
+    const info = { ...shell, foreground: 'claude' };
+    expect(sessionDetail(info, agent({ state: 'working', since: 0 }), 120_000, home)).toBe(
+      'Working, 2 min',
+    );
+    expect(sessionDetail(info, agent({ state: 'done', since: 0 }), 720_000, home)).toBe(
+      'Done 12 min ago',
+    );
+    expect(sessionDetail(info, agent({ state: 'failed', since: 0 }), 240_000, home)).toBe(
+      'Stopped 4 min ago',
+    );
+    expect(sessionDetail(info, agent({ state: 'done', lastOutputAt: 0 }), 0, home)).toBe(
+      'Ready in ~/Downloads',
+    );
+  });
+
+  it('shows what the agent is asking, or says it is waiting', () => {
+    const info = { ...shell, foreground: 'claude' };
+    const asking = agent({ state: 'needs-you', message: 'Asks to run git push origin master' });
+    expect(sessionDetail(info, asking, 0, home)).toBe('Asks to run git push origin master');
+    expect(sessionDetail(info, agent({ state: 'needs-you' }), 0, home)).toBe(
+      'Waiting for your answer',
+    );
+  });
+});
+
+describe('duration and shortFolder', () => {
+  it('rounds to seconds, minutes, then hours', () => {
+    expect([duration(40_000), duration(90_000), duration(7_200_000)]).toEqual([
+      '40 s',
+      '2 min',
+      '2 h',
+    ]);
+  });
+
+  it('writes the home folder as ~', () => {
+    expect(shortFolder('/Users/me', home)).toBe('~');
+    expect(shortFolder('/Users/me/Projects/app', home)).toBe('~/Projects/app');
+    expect(shortFolder('/etc', home)).toBe('/etc');
+  });
+});

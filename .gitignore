@@ -1,0 +1,8 @@
+node_modules
+out
+dist
+# Playwright output; screenshots worth keeping are committed from e2e/screenshots
+test-results
+playwright-report
+.DS_Store
+*.log

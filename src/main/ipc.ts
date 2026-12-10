@@ -1,0 +1,137 @@
+// Answers the window's requests. Each handler checks what it was sent, does one
+// thing with the sessions or the groups, and lets the window know the new state.
+
+import { homedir } from 'node:os';
+import { ipcMain } from 'electron';
+import { channels } from '@shared/ipc.ts';
+import type { AppState, GroupInput, GroupSaveResult } from '@shared/ipc.ts';
+import {
+  deletedGroupSchema,
+  flagSchema,
+  groupIdOrNullSchema,
+  groupInputSchema,
+  sessionIdSchema,
+  sessionIdsSchema,
+  terminalSizeSchema,
+  textSchema,
+} from '@shared/schemas.ts';
+import type { DeletedGroup, GroupId } from '@shared/types.ts';
+import type { GroupsStore } from './groups-store.ts';
+import type { SessionManager } from './sessions/session-manager.ts';
+
+export interface IpcParts {
+  sessions: SessionManager;
+  groups: GroupsStore;
+  /** Tells the window the state changed */
+  announce: () => void;
+  qa: { enabled: boolean; setFailSaves: (fail: boolean) => void };
+}
+
+export function currentState(parts: Pick<IpcParts, 'sessions' | 'groups'>): AppState {
+  return {
+    sessions: parts.sessions.list(),
+    groups: parts.groups.list(),
+    saveFailed: parts.groups.saveFailed(),
+    home: homedir(),
+  };
+}
+
+export function registerIpc(parts: IpcParts): void {
+  const { sessions, groups, announce } = parts;
+
+  /** A session can only be put in a group that exists. */
+  const knownGroup = (id: GroupId | null): GroupId | null =>
+    id !== null && groups.list().some((group) => group.id === id) ? id : null;
+
+  const saveGroup = async (id: GroupId | null, input: GroupInput): Promise<GroupSaveResult> => {
+    if (id === null) {
+      const made = await groups.create(input.name);
+      if (!made.ok) {
+        return made;
+      }
+      if (!made.group) {
+        throw new Error('A created group went missing');
+      }
+      sessions.setGroupMembers(made.group.id, input.sessionIds);
+      return { ok: true, group: made.group };
+    }
+    const renamed = await groups.rename(id, input.name);
+    if (!renamed.ok) {
+      return renamed;
+    }
+    const group = groups.list().find((candidate) => candidate.id === id);
+    if (!group) {
+      throw new Error('That group no longer exists');
+    }
+    sessions.setGroupMembers(id, input.sessionIds);
+    return { ok: true, group };
+  };
+
+  ipcMain.handle(channels.stateGet, () => currentState(parts));
+
+  ipcMain.handle(channels.sessionCreate, (_event, groupId: unknown) =>
+    sessions.create(knownGroup(groupIdOrNullSchema.parse(groupId))),
+  );
+  ipcMain.handle(channels.sessionClose, (_event, id: unknown) => {
+    sessions.close(sessionIdSchema.parse(id));
+  });
+  ipcMain.handle(channels.sessionCloseMany, (_event, ids: unknown) => {
+    for (const id of sessionIdsSchema.parse(ids)) {
+      sessions.close(id);
+    }
+  });
+  ipcMain.handle(channels.sessionMove, (_event, id: unknown, groupId: unknown) => {
+    sessions.move(sessionIdSchema.parse(id), knownGroup(groupIdOrNullSchema.parse(groupId)));
+  });
+  ipcMain.on(channels.sessionWrite, (_event, id: unknown, data: unknown) => {
+    sessions.write(sessionIdSchema.parse(id), textSchema.parse(data));
+  });
+  ipcMain.on(channels.sessionResize, (_event, id: unknown, size: unknown) => {
+    sessions.resize(sessionIdSchema.parse(id), terminalSizeSchema.parse(size));
+  });
+
+  ipcMain.handle(channels.groupCreate, async (_event, input: unknown) => {
+    const result = await saveGroup(null, groupInputSchema.parse(input));
+    announce();
+    return result;
+  });
+  ipcMain.handle(channels.groupUpdate, async (_event, id: unknown, input: unknown) => {
+    const result = await saveGroup(textSchema.parse(id), groupInputSchema.parse(input));
+    announce();
+    return result;
+  });
+  ipcMain.handle(channels.groupSetCollapsed, async (_event, id: unknown, collapsed: unknown) => {
+    await groups.setCollapsed(textSchema.parse(id), flagSchema.parse(collapsed));
+    announce();
+  });
+  ipcMain.handle(channels.groupRemove, async (_event, id: unknown): Promise<DeletedGroup> => {
+    const groupId = textSchema.parse(id);
+    const group = await groups.remove(groupId);
+    if (!group) {
+      throw new Error('That group no longer exists');
+    }
+    // Deleting a group never closes a session: its sessions carry on with no group.
+    const sessionIds = sessions.releaseGroup(groupId);
+    announce();
+    return { group, sessionIds };
+  });
+  ipcMain.handle(channels.groupRestore, async (_event, value: unknown) => {
+    const deleted = deletedGroupSchema.parse(value);
+    if (await groups.restore(deleted.group)) {
+      for (const id of deleted.sessionIds) {
+        sessions.move(id, deleted.group.id);
+      }
+    }
+    announce();
+  });
+  ipcMain.handle(channels.groupRetrySave, async () => {
+    await groups.retrySave();
+    announce();
+  });
+
+  ipcMain.handle(channels.qaFailSaves, (_event, fail: unknown) => {
+    if (parts.qa.enabled) {
+      parts.qa.setFailSaves(flagSchema.parse(fail));
+    }
+  });
+}

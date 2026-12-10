@@ -1,0 +1,88 @@
+import { useEffect } from 'react';
+import type { AppCommand } from '@shared/ipc.ts';
+import { CloseAllDialog } from '@/components/CloseAllDialog.tsx';
+import { GroupDialog } from '@/components/GroupDialog.tsx';
+import { Sidebar } from '@/components/Sidebar.tsx';
+import { TerminalPane } from '@/components/TerminalPane.tsx';
+import { Toaster } from '@/components/ui/sonner';
+import { closeSession, newSession } from '@/lib/actions.ts';
+import { orderedSessions, useAppStore } from '@/store/app-store.ts';
+import { focusTerminal } from '@/terminal/terminal-registry.ts';
+
+function runCommand(command: AppCommand): void {
+  const state = useAppStore.getState();
+  switch (command.type) {
+    case 'new-session':
+      void newSession(null);
+      return;
+    case 'new-group':
+      state.openDialog({ kind: 'new-group', sessionIds: [] });
+      return;
+    case 'close-session':
+      if (state.selectedId) {
+        void closeSession(state.selectedId);
+      }
+      return;
+    case 'select-session': {
+      const session = orderedSessions(state.sessions, state.groups)[command.index];
+      if (!session) {
+        return;
+      }
+      state.select(session.id);
+      focusTerminal(session.id);
+    }
+  }
+}
+
+function Dialogs() {
+  const dialog = useAppStore((state) => state.dialog);
+  const groups = useAppStore((state) => state.groups);
+  const sessions = useAppStore((state) => state.sessions);
+  const openDialog = useAppStore((state) => state.openDialog);
+  const close = (): void => {
+    openDialog(null);
+    const { selectedId } = useAppStore.getState();
+    if (selectedId) {
+      focusTerminal(selectedId);
+    }
+  };
+
+  if (!dialog) {
+    return null;
+  }
+  if (dialog.kind === 'new-group') {
+    return <GroupDialog group={null} initialSessionIds={dialog.sessionIds} onClose={close} />;
+  }
+  const group = groups.find((candidate) => candidate.id === dialog.groupId);
+  if (!group) {
+    return null;
+  }
+  if (dialog.kind === 'close-all') {
+    return <CloseAllDialog group={group} onClose={close} />;
+  }
+  const members = sessions
+    .filter((session) => session.groupId === group.id)
+    .map((session) => session.id);
+  return <GroupDialog key={group.id} group={group} initialSessionIds={members} onClose={close} />;
+}
+
+export function App() {
+  const sidebarOpen = useAppStore((state) => state.sidebarOpen);
+
+  useEffect(() => window.api.commands.onCommand(runCommand), []);
+
+  // One clock for every row, so "Working, 2 min" keeps counting.
+  useEffect(() => {
+    const timer = window.setInterval(() => useAppStore.getState().tick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="flex h-full">
+      {sidebarOpen && <Sidebar />}
+      <TerminalPane />
+      <Dialogs />
+      <Toaster />
+    </div>
+  );
+}

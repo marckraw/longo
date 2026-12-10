@@ -1,0 +1,63 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './tokens.css';
+@import '@fontsource-variable/instrument-sans';
+@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/inter';
+
+/* Dark mode follows the `dark` class on <html>, which follows the macOS setting. */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', monospace;
+  /* Shortcut hints use Inter, because it has the Command and Shift key symbols. */
+  --font-keys: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* The names shadcn components expect, pointed at our own colours. */
+  --color-background: var(--surface-terminal);
+  --color-foreground: var(--ink);
+  --color-popover: var(--surface-raised);
+  --color-popover-foreground: var(--ink);
+  --color-card: var(--surface-raised);
+  --color-card-foreground: var(--ink);
+  --color-primary: var(--ink);
+  --color-primary-foreground: var(--surface-terminal);
+  --color-secondary: var(--surface-selected);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--surface-selected);
+  --color-muted-foreground: var(--ink-muted);
+  --color-accent: var(--surface-selected);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--state-failed);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--focus);
+}
+
+@layer base {
+  * {
+    @apply border-line;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply overflow-hidden bg-surface-terminal font-sans text-sm text-ink antialiased;
+    /* An app, not a page: text is not selectable unless a part says so. */
+    cursor: default;
+    user-select: none;
+  }
+}
+
+@utility drag-region {
+  -webkit-app-region: drag;
+}
+
+@utility no-drag {
+  -webkit-app-region: no-drag;
+}

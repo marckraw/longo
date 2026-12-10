@@ -1,0 +1,212 @@
+// Runs the shells. One session is one shell process with its terminal.
+
+import { randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
+import { basename } from 'node:path';
+import { spawn } from 'node-pty';
+import type { IPty } from 'node-pty';
+import type { TerminalSize } from '@shared/ipc.ts';
+import type { GroupId, SessionId, SessionInfo } from '@shared/types.ts';
+import { log } from '../logger.ts';
+import { foregroundOf, readProcessTable, readWorkingFolders } from './foreground.ts';
+
+interface LiveSession {
+  info: SessionInfo;
+  pty: IPty;
+  /** Output waiting to be sent to the window in one message */
+  pending: string;
+  flushTimer: NodeJS.Timeout | null;
+}
+
+export interface SessionEvents {
+  /** A session printed something */
+  onData: (id: SessionId, data: string) => void;
+  /** The list of sessions, or something about one of them, changed */
+  onChange: () => void;
+}
+
+export interface SessionManager {
+  list: () => Array<SessionInfo>;
+  create: (groupId: GroupId | null) => SessionInfo;
+  close: (id: SessionId) => void;
+  write: (id: SessionId, data: string) => void;
+  resize: (id: SessionId, size: TerminalSize) => void;
+  /** Puts a session in a group, or in none */
+  move: (id: SessionId, groupId: GroupId | null) => void;
+  /** Makes `ids` exactly the sessions of the group; any other session it held becomes ungrouped */
+  setGroupMembers: (groupId: GroupId, ids: Array<SessionId>) => void;
+  /** The sessions in a group, and ungroups them */
+  releaseGroup: (groupId: GroupId) => Array<SessionId>;
+  closeAll: () => void;
+}
+
+const POLL_MS = 1500;
+/** Output is gathered for this long before it is sent, so a busy program does not flood the window. */
+const FLUSH_MS = 6;
+
+/** The environment a session's shell starts with. */
+function shellEnvironment() {
+  // Electron's own switches must not leak into the programs the user runs.
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith('ELECTRON_')),
+  );
+  return {
+    ...inherited,
+    TERM: 'xterm-256color',
+    COLORTERM: 'truecolor',
+    TERM_PROGRAM: 'terminal-app',
+  };
+}
+
+export function createSessionManager(events: SessionEvents): SessionManager {
+  const sessions = new Map<SessionId, LiveSession>();
+  const shell = process.env['SHELL'] ?? '/bin/zsh';
+
+  const flush = (session: LiveSession): void => {
+    session.flushTimer = null;
+    if (session.pending === '') {
+      return;
+    }
+    const data = session.pending;
+    session.pending = '';
+    events.onData(session.info.id, data);
+  };
+
+  const remove = (id: SessionId): void => {
+    const session = sessions.get(id);
+    if (!session) {
+      return;
+    }
+    if (session.flushTimer) {
+      clearTimeout(session.flushTimer);
+    }
+    sessions.delete(id);
+    events.onChange();
+  };
+
+  const poll = async (): Promise<void> => {
+    if (sessions.size === 0) {
+      return;
+    }
+    const pids = [...sessions.values()].map((session) => session.pty.pid);
+    const [table, folders] = await Promise.all([readProcessTable(), readWorkingFolders(pids)]);
+    let changed = false;
+    for (const session of sessions.values()) {
+      const foreground = foregroundOf(session.pty.pid, table) ?? session.info.foreground;
+      const cwd = folders.get(session.pty.pid) ?? session.info.cwd;
+      if (foreground !== session.info.foreground || cwd !== session.info.cwd) {
+        session.info = { ...session.info, foreground, cwd };
+        changed = true;
+      }
+    }
+    if (changed) {
+      events.onChange();
+    }
+  };
+
+  const timer = setInterval(() => {
+    poll().catch((error: unknown) => log.warn('Could not read what sessions are running', error));
+  }, POLL_MS);
+  timer.unref();
+
+  return {
+    list: () => [...sessions.values()].map((session) => session.info),
+
+    create: (groupId) => {
+      const cwd = homedir();
+      // A login shell, so the session has the same PATH and setup as any other terminal.
+      const pty = spawn(shell, ['-l'], {
+        name: 'xterm-256color',
+        cols: 100,
+        rows: 30,
+        cwd,
+        env: shellEnvironment(),
+      });
+      const shellName = basename(shell);
+      const session: LiveSession = {
+        info: {
+          id: randomUUID(),
+          groupId,
+          shellName,
+          foreground: shellName,
+          cwd,
+          createdAt: Date.now(),
+        },
+        pty,
+        pending: '',
+        flushTimer: null,
+      };
+      sessions.set(session.info.id, session);
+
+      pty.onData((data) => {
+        session.pending += data;
+        session.flushTimer ??= setTimeout(() => flush(session), FLUSH_MS);
+      });
+      pty.onExit(() => {
+        flush(session);
+        remove(session.info.id);
+      });
+
+      events.onChange();
+      return session.info;
+    },
+
+    close: (id) => {
+      sessions.get(id)?.pty.kill();
+    },
+
+    write: (id, data) => {
+      sessions.get(id)?.pty.write(data);
+    },
+
+    resize: (id, size) => {
+      const session = sessions.get(id);
+      if (!session || size.cols < 2 || size.rows < 1) {
+        return;
+      }
+      session.pty.resize(size.cols, size.rows);
+    },
+
+    move: (id, groupId) => {
+      const session = sessions.get(id);
+      if (!session || session.info.groupId === groupId) {
+        return;
+      }
+      session.info = { ...session.info, groupId };
+      events.onChange();
+    },
+
+    setGroupMembers: (groupId, ids) => {
+      const members = new Set(ids);
+      for (const session of sessions.values()) {
+        const shouldBeIn = members.has(session.info.id);
+        if (shouldBeIn && session.info.groupId !== groupId) {
+          session.info = { ...session.info, groupId };
+        } else if (!shouldBeIn && session.info.groupId === groupId) {
+          session.info = { ...session.info, groupId: null };
+        }
+      }
+      events.onChange();
+    },
+
+    releaseGroup: (groupId) => {
+      const released: Array<SessionId> = [];
+      for (const session of sessions.values()) {
+        if (session.info.groupId !== groupId) {
+          continue;
+        }
+        session.info = { ...session.info, groupId: null };
+        released.push(session.info.id);
+      }
+      events.onChange();
+      return released;
+    },
+
+    closeAll: () => {
+      clearInterval(timer);
+      for (const session of sessions.values()) {
+        session.pty.kill();
+      }
+    },
+  };
+}

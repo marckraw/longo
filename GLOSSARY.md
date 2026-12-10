@@ -11,7 +11,7 @@ One running terminal: a single shell process together with its screen and its sc
 
 A session is not tied to a folder. You can `cd` anywhere in it and do whatever you would do in any terminal.
 
-A session is not a conversation with an agent. An agent can start, finish and start again inside the same session, and the session carries on. See *Conversation*.
+A session is not a conversation with an agent. An agent can start, finish and start again inside the same session, and the session carries on. See _Conversation_.
 
 **Current folder**
 The folder a session's shell is in right now. It changes whenever you `cd`. It is a fact about the session at this moment, not something the session belongs to.
@@ -80,13 +80,13 @@ What a session has printed and is printing: the terminal content inside a pane.
 
 A session is in exactly one state at a time.
 
-| State | Means | Marker |
-| --- | --- | --- |
-| Idle | A shell session sitting at its prompt, or running an ordinary command | Chevron |
-| Working | The agent is thinking, writing or running tools | Arc |
-| Needs you | The agent has stopped and is waiting for an answer or a permission | Dot |
-| Done | The agent finished its turn and is not waiting for anything | Tick |
-| Failed | The agent stopped because of an error | Cross |
+| State     | Means                                                                 | Marker  |
+| --------- | --------------------------------------------------------------------- | ------- |
+| Idle      | A shell session sitting at its prompt, or running an ordinary command | Chevron |
+| Working   | The agent is thinking, writing or running tools                       | Arc     |
+| Needs you | The agent has stopped and is waiting for an answer or a permission    | Dot     |
+| Done      | The agent finished its turn and is not waiting for anything           | Tick    |
+| Failed    | The agent stopped because of an error                                 | Cross   |
 
 Needs you is the only state that gives its row a background, and its detail line says what the agent is asking.
 
@@ -103,12 +103,12 @@ A message a program sends to the terminal that is not text to display, such as a
 
 ## Words we avoid
 
-| Avoid | Because | Say instead |
-| --- | --- | --- |
-| Tab | It is iTerm's word, and we have no tab bar | Session, or row when you mean its entry in the sidebar |
-| Session, for an agent's record of work | It collides with our own session | Conversation |
-| Terminal, on its own | It could mean the app, a pane or the engine | The word for the one you mean |
-| Project, for a group | A group is not tied to a repository or a folder | Group |
+| Avoid                                  | Because                                         | Say instead                                            |
+| -------------------------------------- | ----------------------------------------------- | ------------------------------------------------------ |
+| Tab                                    | It is iTerm's word, and we have no tab bar      | Session, or row when you mean its entry in the sidebar |
+| Session, for an agent's record of work | It collides with our own session                | Conversation                                           |
+| Terminal, on its own                   | It could mean the app, a pane or the engine     | The word for the one you mean                          |
+| Project, for a group                   | A group is not tied to a repository or a folder | Group                                                  |
 
 ## Not decided yet
 

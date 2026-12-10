@@ -1,0 +1,89 @@
+// The bridge between the window and the main process. The window has no access
+// to Node or Electron; this file is the whole of what it can ask for. Whatever
+// comes back from the main process is checked against its schema before the
+// window sees it.
+
+import { contextBridge, ipcRenderer } from 'electron';
+import type { IpcRendererEvent } from 'electron';
+import type { z } from 'zod';
+import { channels } from '@shared/ipc.ts';
+import type { AppApi, Unsubscribe } from '@shared/ipc.ts';
+import {
+  appCommandSchema,
+  appStateSchema,
+  deletedGroupSchema,
+  groupSaveResultSchema,
+  sessionInfoSchema,
+  textSchema,
+} from '@shared/schemas.ts';
+
+/** Asks the main process for something and checks the answer. */
+async function ask<Schema extends z.ZodType>(
+  schema: Schema,
+  channel: string,
+  ...args: Array<unknown>
+): Promise<z.infer<Schema>> {
+  const answer: unknown = await ipcRenderer.invoke(channel, ...args);
+  return schema.parse(answer);
+}
+
+/** Asks the main process to do something that has no answer. */
+async function tell(channel: string, ...args: Array<unknown>): Promise<void> {
+  await ipcRenderer.invoke(channel, ...args);
+}
+
+function listen(channel: string, listener: (...args: Array<unknown>) => void): Unsubscribe {
+  const handler = (_event: IpcRendererEvent, ...args: Array<unknown>): void => {
+    listener(...args);
+  };
+  ipcRenderer.on(channel, handler);
+  return () => {
+    ipcRenderer.removeListener(channel, handler);
+  };
+}
+
+const api: AppApi = {
+  qa: process.argv.includes('--terminal-app-qa'),
+  state: {
+    get: () => ask(appStateSchema, channels.stateGet),
+    onChange: (listener) =>
+      listen(channels.stateChanged, (state) => {
+        listener(appStateSchema.parse(state));
+      }),
+  },
+  sessions: {
+    create: (groupId) => ask(sessionInfoSchema, channels.sessionCreate, groupId),
+    close: (id) => tell(channels.sessionClose, id),
+    closeMany: (ids) => tell(channels.sessionCloseMany, ids),
+    move: (id, groupId) => tell(channels.sessionMove, id, groupId),
+    write: (id, data) => {
+      ipcRenderer.send(channels.sessionWrite, id, data);
+    },
+    resize: (id, size) => {
+      ipcRenderer.send(channels.sessionResize, id, size);
+    },
+    onData: (listener) =>
+      listen(channels.sessionData, (id, data) => {
+        listener(textSchema.parse(id), textSchema.parse(data));
+      }),
+  },
+  groups: {
+    create: (input) => ask(groupSaveResultSchema, channels.groupCreate, input),
+    update: (id, input) => ask(groupSaveResultSchema, channels.groupUpdate, id, input),
+    setCollapsed: (id, collapsed) => tell(channels.groupSetCollapsed, id, collapsed),
+    remove: (id) => ask(deletedGroupSchema, channels.groupRemove, id),
+    restore: (deleted) => tell(channels.groupRestore, deleted),
+    retrySave: () => tell(channels.groupRetrySave),
+  },
+  commands: {
+    onCommand: (listener) =>
+      listen(channels.command, (command) => {
+        listener(appCommandSchema.parse(command));
+      }),
+  },
+  qaTools: {
+    failSaves: (fail) => tell(channels.qaFailSaves, fail),
+  },
+};
+
+contextBridge.exposeInMainWorld('api', api);
