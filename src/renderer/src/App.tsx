@@ -4,6 +4,7 @@ import { CloseAllDialog } from '@/components/CloseAllDialog.tsx';
 import { GroupDialog } from '@/components/GroupDialog.tsx';
 import { JumpDialog } from '@/components/JumpDialog.tsx';
 import { SettingsDialog } from '@/components/SettingsDialog.tsx';
+import { SidebarEdge } from '@/components/SidebarEdge.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
 import { TerminalPane } from '@/components/TerminalPane.tsx';
 import { Toaster } from '@/components/ui/sonner';
@@ -100,9 +101,10 @@ export function App() {
   }, []);
 
   return (
-    <div className="flex h-full">
+    <div className="relative flex h-full">
       {sidebarOpen && <Sidebar />}
       <TerminalPane />
+      {sidebarOpen && <SidebarEdge />}
       <Dialogs />
       <Toaster />
     </div>

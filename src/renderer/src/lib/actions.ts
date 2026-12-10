@@ -3,6 +3,7 @@
 
 import { toast } from 'sonner';
 import type { Settings } from '@shared/ipc.ts';
+import { fitSidebarWidth } from '@shared/sidebar.ts';
 import type { Group, GroupId, SessionId } from '@shared/types.ts';
 import { useAppStore } from '@/store/app-store.ts';
 import { currentPaneSize } from '@/terminal/terminal-registry.ts';
@@ -46,6 +47,14 @@ export async function renameSession(id: SessionId, name: string | null): Promise
 }
 
 export async function changeSettings(settings: Settings): Promise<void> {
+  await window.api.settings.set(settings);
+}
+
+/** Gives the sidebar a width, at once, and keeps it for next time. It ends a drag of its edge. */
+export async function setSidebarWidth(width: number): Promise<void> {
+  const settings = { ...useAppStore.getState().settings, sidebarWidth: fitSidebarWidth(width) };
+  // The window does not wait for the main process to agree: the edge must not jump back.
+  useAppStore.setState({ settings, sidebarDrag: null });
   await window.api.settings.set(settings);
 }
 

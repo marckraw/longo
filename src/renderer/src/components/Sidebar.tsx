@@ -158,6 +158,8 @@ export function Sidebar() {
   const overUngrouped = useAppStore((state) => state.drag.over === 'ungrouped');
   const openDialog = useAppStore((state) => state.openDialog);
   const toggleSidebar = useAppStore((state) => state.toggleSidebar);
+  // As wide as you made it, or as wide as you are making it right now.
+  const width = useAppStore((state) => state.sidebarDrag ?? state.settings.sidebarWidth);
 
   const ordered = orderedSessions(sessions, groups);
   const indexOf = (session: SessionInfo): number => ordered.indexOf(session);
@@ -168,7 +170,8 @@ export function Sidebar() {
 
   return (
     <aside
-      className="flex w-76 shrink-0 flex-col border-r border-line bg-surface-sidebar"
+      className="flex shrink-0 flex-col border-r border-line bg-surface-sidebar"
+      style={{ width }}
       aria-label="Sessions"
     >
       {/* The traffic lights sit in this bar, so it is also where the window is dragged from. */}

@@ -58,7 +58,7 @@ A session that is in no group. A session is in one group or in none.
 The app's one macOS window. It holds the sidebar and the panes.
 
 **Sidebar**
-The column on the left that lists every session, group by group.
+The column on the left that lists every session, group by group. Its right edge can be dragged to make it wider or narrower.
 
 **Group heading**
 The line in the sidebar that shows a group's name, above that group's rows.

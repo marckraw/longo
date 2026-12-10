@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import type { AppState, Settings } from '@shared/ipc.ts';
 import { initialStatus, reduceStatus } from '@shared/session-state.ts';
 import type { SessionSignal, SessionStatus } from '@shared/session-state.ts';
+import { SIDEBAR } from '@shared/sidebar.ts';
 import type { Group, GroupId, SessionId, SessionInfo } from '@shared/types.ts';
 
 export type OpenDialog =
@@ -29,6 +30,8 @@ interface Store {
   /** The session whose name is being typed in its row, or null */
   renamingId: SessionId | null;
   sidebarOpen: boolean;
+  /** The sidebar's width while its edge is being dragged, or null when it is not */
+  sidebarDrag: number | null;
   /** The clock the rows read, so "2 min" stays current */
   now: number;
   /** A session that was just asked for and should be selected once it exists */
@@ -51,6 +54,7 @@ interface Store {
   openDialog: (dialog: OpenDialog) => void;
   setRenaming: (id: SessionId | null) => void;
   toggleSidebar: () => void;
+  setSidebarDrag: (width: number | null) => void;
   setDrag: (drag: Store['drag']) => void;
 }
 
@@ -76,13 +80,14 @@ export const useAppStore = create<Store>((set, get) => ({
   saveFailed: false,
   home: '',
   // Until the main process says what they are.
-  settings: { resumeAgents: true },
+  settings: { resumeAgents: true, sidebarWidth: SIDEBAR.usual },
   selectedId: null,
   seenAt: {},
   statuses: {},
   dialog: null,
   renamingId: null,
   sidebarOpen: true,
+  sidebarDrag: null,
   now: Date.now(),
   pendingId: null,
   pinned: [],
@@ -147,6 +152,7 @@ export const useAppStore = create<Store>((set, get) => ({
   openDialog: (dialog) => set({ dialog }),
   setRenaming: (renamingId) => set({ renamingId }),
   toggleSidebar: () => set({ sidebarOpen: !get().sidebarOpen }),
+  setSidebarDrag: (sidebarDrag) => set({ sidebarDrag }),
   setDrag: (drag) => set({ drag }),
 }));
 

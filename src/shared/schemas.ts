@@ -4,6 +4,7 @@
 // derived from here.
 
 import { z } from 'zod';
+import { SIDEBAR } from './sidebar.ts';
 
 export const sessionInfoSchema = z.object({
   id: z.string(),
@@ -34,10 +35,12 @@ export const deletedGroupSchema = z.object({
   sessionIds: z.array(z.string()),
 });
 
-/** What you can change in Settings. */
+/** How you have set the app up: what Settings shows, and how wide you made the sidebar. */
 export const settingsSchema = z.object({
   /** After a restart, start again the agents that were running, with their conversations */
   resumeAgents: z.boolean(),
+  /** The sidebar's width, in points */
+  sidebarWidth: z.number().int().min(SIDEBAR.narrowest).max(SIDEBAR.widest),
 });
 
 export const appStateSchema = z.object({

@@ -53,6 +53,7 @@ function PaneBar() {
 export function TerminalPane() {
   const selectedId = useAppStore((state) => state.selectedId);
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
+  const draggingSidebar = useAppStore((state) => state.sidebarDrag !== null);
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -61,10 +62,12 @@ export function TerminalPane() {
     }
   }, [selectedId]);
 
-  // Keep the terminal's rows and columns matched to the space it has.
+  // Keep the terminal's rows and columns matched to the space it has. Not while
+  // the sidebar's edge is being dragged: the programs in the terminal are told
+  // their new size once, when the edge is let go, not at every step.
   useEffect(() => {
     const element = host.current;
-    if (!element || !selectedId) {
+    if (!element || !selectedId || draggingSidebar) {
       return undefined;
     }
     let frame = 0;
@@ -77,7 +80,7 @@ export function TerminalPane() {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [selectedId, sidebarOpen]);
+  }, [selectedId, sidebarOpen, draggingSidebar]);
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-surface-terminal">

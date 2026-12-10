@@ -45,6 +45,9 @@ e2e            Playwright tests that start the real app.
 - **Sessions** live in the main process. Each has one shell. Quitting ends the shells,
   not the sessions: they come back when the app next starts. See "Restoring sessions".
 - **Groups** and the open sessions are saved in `terminal-app.db` in the app's data folder.
+- **The sidebar's width** is yours: drag its right edge, between 220 and 480 points.
+  Double-click the edge to put it back to 304. The width is kept with the settings,
+  and the terminal is told its new size once, when you let go.
 - **Colours** come from `tokens.json`, the same file the designs read. `pnpm tokens`
   turns it into `src/renderer/src/styles/tokens.css`. Light and dark follow macOS.
 - **Session state** (working, needs you, done) is worked out in `src/shared/session-state.ts`
