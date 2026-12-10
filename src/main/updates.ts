@@ -3,7 +3,7 @@
 // own: a restart ends every session, so that is always the user's call. An
 // update that is ignored is installed the next time the app quits.
 
-import { app } from 'electron';
+import { app, dialog } from 'electron';
 import electronUpdater from 'electron-updater';
 import { log } from './logger.ts';
 
@@ -16,6 +16,12 @@ export interface Updates {
   ready: () => string | null;
   /** Restarts into the waiting update. The caller has to end the sessions first. */
   restartIntoUpdate: () => void;
+  /** Checks now, because the user asked, and tells them what it found */
+  checkAndTell: () => Promise<void>;
+}
+
+async function tell(message: string, detail: string): Promise<void> {
+  await dialog.showMessageBox({ type: 'info', message, detail, buttons: ['OK'] });
 }
 
 export function startUpdates(onReady: () => void): Updates {
@@ -23,7 +29,12 @@ export function startUpdates(onReady: () => void): Updates {
 
   // A development build has no release to compare itself with.
   if (!app.isPackaged) {
-    return { ready: () => null, restartIntoUpdate: () => undefined };
+    return {
+      ready: () => null,
+      restartIntoUpdate: () => undefined,
+      checkAndTell: () =>
+        tell('This is a development build', 'Only the installed app updates itself.'),
+    };
   }
 
   autoUpdater.logger = {
@@ -49,8 +60,29 @@ export function startUpdates(onReady: () => void): Updates {
   checkQuietly();
   setInterval(checkQuietly, CHECK_EVERY_MS).unref();
 
+  const checkAndTell = async (): Promise<void> => {
+    const current = app.getVersion();
+    if (readyVersion !== null) {
+      await tell(`Version ${readyVersion} is ready`, 'Restart the app to start using it.');
+      return;
+    }
+    try {
+      const found = await autoUpdater.checkForUpdates();
+      if (found?.isUpdateAvailable === true) {
+        const { version } = found.updateInfo;
+        await tell(`Version ${version} is downloading`, 'You will be told when it is ready.');
+        return;
+      }
+      await tell('You are up to date', `Version ${current} is the newest.`);
+    } catch (error) {
+      log.warn('Could not check for updates', error);
+      await tell('Could not check for updates', 'Check your connection and try again.');
+    }
+  };
+
   return {
     ready: () => readyVersion,
     restartIntoUpdate: () => autoUpdater.quitAndInstall(),
+    checkAndTell,
   };
 }

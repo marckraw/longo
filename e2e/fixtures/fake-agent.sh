@@ -1,0 +1,63 @@
+#!/bin/bash
+# Stands in for a coding agent in QA runs. It behaves towards the terminal the
+# way Claude Code was recorded behaving: a spinner in the title while it works,
+# "✳" while it waits, and a prompt that ends in a line of key hints.
+#
+#   fake-agent.sh prompt   asks with a prompt on screen, as a permission prompt does
+#   fake-agent.sh notify   asks with a notification only
+#
+# Each time it waits, one keypress moves it on.
+
+# The app names a program by how it was started, so start again under the name "claude".
+if [ -z "$FAKE_AGENT" ]; then
+  FAKE_AGENT=1 exec -a claude /bin/bash "$0" "$@"
+fi
+
+title() { printf '\033]0;%s\007' "$1"; }
+
+# Waits for a key. Focus reports ("ESC [ I" and "ESC [ O") arrive on the same
+# channel and are not keys.
+wait_for_key() {
+  local key
+  while IFS= read -rsn1 key; do
+    case "$key" in
+      $'\033' | '[' | I | O) ;;
+      *) return ;;
+    esac
+  done
+}
+
+work() {
+  local seconds=$1 glyphs=('◐' '◑') beat
+  for ((beat = 0; beat < seconds * 2; beat++)); do
+    title "${glyphs[beat % 2]} Fake task"
+    sleep 0.5
+  done
+}
+
+# Like any full-screen program, do not echo what arrives on the keyboard channel.
+stty -echo
+trap 'stty echo' EXIT
+# Ask to be told when the terminal gains or loses focus, as Claude Code does.
+printf '\033[?1004h'
+echo 'Fake agent is working…'
+# Long enough for the app to notice which program is running.
+work 5
+
+title '✳ Fake task'
+if [ "$1" = notify ]; then
+  printf '\033]9;Fake agent needs your permission\007'
+  echo 'Waiting for an answer.'
+else
+  printf '\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend\n'
+fi
+wait_for_key
+
+echo 'Carrying on…'
+work 2
+
+title '✳ Fake task'
+printf 'All done.\n\n> \n'
+wait_for_key
+printf '\033[?1004l'
+title ''

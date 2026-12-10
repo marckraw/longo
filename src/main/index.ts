@@ -133,7 +133,10 @@ async function start(): Promise<void> {
     updates: updateParts,
     qa: { enabled: qaEnabled, setFailSaves: (fail) => (failSaves = fail) },
   });
-  installMenu((command: AppCommand) => send(channels.command, command));
+  installMenu(
+    (command: AppCommand) => send(channels.command, command),
+    () => void updates.checkAndTell(),
+  );
 
   // The app opens with one session, so there is always a terminal to type in.
   sessions.create(null, null);

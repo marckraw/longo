@@ -57,6 +57,26 @@ screen, then creates sessions and groups the way a person would. Because a real 
 cannot be made to "need you" on command, a run pins sessions into fixed states to
 photograph them. The screenshots are meant to be laid over the designs.
 
+## How a session's state is worked out
+
+The row of a session running an agent says working, needs you or done. The app
+works that out from what the agent sends to the terminal, in `src/shared/session-state.ts`:
+
+- **Working or not** comes from the terminal title. Claude Code puts a spinner there
+  while it works and `✳` while it waits. Its output is not a sign of work: it redraws
+  while it waits.
+- **Needs you** is a prompt on screen (the last lines end in key hints offering
+  "esc to cancel"), or a notification from the agent (a bell, OSC 9 or OSC 777).
+- **Done** is waiting with no question open.
+
+An agent that puts nothing in the title is judged by its output: printing means
+working, 2.5 seconds of silence means done.
+
+The tests replay recordings of what Claude Code really sent
+(`session-state.recordings.ts`), and the QA run drives a stand-in agent
+(`e2e/fixtures/fake-agent.sh`) through a real shell in the real app. Both are tied to
+how Claude Code behaves today, so a change there shows up as a failing test.
+
 ## Releasing
 
 Pushing a version tag releases the app:

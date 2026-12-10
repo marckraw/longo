@@ -123,6 +123,8 @@ export async function pinStatus(
         message: '',
         lastOutputAt: now,
         lastInputAt: 0,
+        titleSays: null,
+        asking: false,
         ...more,
       });
     },

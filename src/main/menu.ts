@@ -5,7 +5,10 @@ import { app, Menu } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
 import type { AppCommand } from '@shared/ipc.ts';
 
-export function installMenu(send: (command: AppCommand) => void): void {
+export function installMenu(
+  send: (command: AppCommand) => void,
+  checkForUpdates: () => void,
+): void {
   const selectSession: Array<MenuItemConstructorOptions> = Array.from(
     { length: 9 },
     (_unused, index) => ({
@@ -20,6 +23,7 @@ export function installMenu(send: (command: AppCommand) => void): void {
       label: app.name,
       submenu: [
         { role: 'about' },
+        { label: 'Check for Updates…', click: checkForUpdates },
         { type: 'separator' },
         { role: 'hide' },
         { role: 'hideOthers' },

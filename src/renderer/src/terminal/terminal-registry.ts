@@ -5,6 +5,7 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
+import { ASKING_LINES, screenAsks } from '@shared/session-state.ts';
 import type { SessionSignal } from '@shared/session-state.ts';
 import type { Appearance, SessionId } from '@shared/types.ts';
 import { terminalTheme } from './terminal-theme.ts';
@@ -16,6 +17,10 @@ interface Entry {
   element: HTMLDivElement;
   opened: boolean;
   lastOutputSignal: number;
+  /** Whether the screen showed a prompt waiting for an answer when it was last looked at */
+  asking: boolean;
+  /** The pending look at the screen, if output has arrived since the last one */
+  askingCheck: ReturnType<typeof setTimeout> | null;
 }
 
 export interface TerminalHooks {
@@ -27,6 +32,10 @@ export interface TerminalHooks {
 const FONT = "'JetBrains Mono Variable', ui-monospace, monospace";
 /** How often, at most, output is reported as a sign of work. */
 const OUTPUT_SIGNAL_MS = 250;
+/** How long output has to pause before the screen is read for a prompt. */
+const ASKING_CHECK_MS = 120;
+/** What a terminal sends when it gains or loses focus, for programs that ask to be told. */
+const FOCUS_REPORTS = new Set(['\u001B[I', '\u001B[O']);
 
 const entries = new Map<SessionId, Entry>();
 /** The size of the terminal that was fitted to the pane last, for starting new sessions at it. */
@@ -65,7 +74,10 @@ function create(id: SessionId): Entry {
 
   terminal.onData((data) => {
     hooks?.write(id, data);
-    hooks?.signal(id, { type: 'input' });
+    // Clicking into or out of the window is not typing.
+    if (!FOCUS_REPORTS.has(data)) {
+      hooks?.signal(id, { type: 'input' });
+    }
   });
   terminal.onResize(({ cols, rows }) => hooks?.resize(id, cols, rows));
   terminal.onTitleChange((title) => hooks?.signal(id, { type: 'title', title }));
@@ -96,7 +108,15 @@ function create(id: SessionId): Entry {
 
   const element = document.createElement('div');
   element.className = 'size-full';
-  const entry: Entry = { terminal, fit, element, opened: false, lastOutputSignal: 0 };
+  const entry: Entry = {
+    terminal,
+    fit,
+    element,
+    opened: false,
+    lastOutputSignal: 0,
+    asking: false,
+    askingCheck: null,
+  };
   entries.set(id, entry);
   return entry;
 }
@@ -105,10 +125,41 @@ function entryFor(id: SessionId): Entry {
   return entries.get(id) ?? create(id);
 }
 
+/** The last non-empty lines on a terminal's screen, bottom one first. */
+function bottomLines(terminal: Terminal, count: number): Array<string> {
+  const buffer = terminal.buffer.active;
+  const lines: Array<string> = [];
+  for (let row = buffer.baseY + terminal.rows - 1; row >= buffer.baseY; row -= 1) {
+    const text = buffer.getLine(row)?.translateToString(true).trim() ?? '';
+    if (text !== '') {
+      lines.push(text);
+    }
+    if (lines.length === count) {
+      break;
+    }
+  }
+  return lines;
+}
+
+/** Looks at the screen once output pauses, and says so if a prompt has appeared or gone. */
+function checkAskingSoon(id: SessionId, entry: Entry): void {
+  if (entry.askingCheck !== null) {
+    clearTimeout(entry.askingCheck);
+  }
+  entry.askingCheck = setTimeout(() => {
+    entry.askingCheck = null;
+    const asking = screenAsks(bottomLines(entry.terminal, ASKING_LINES));
+    if (asking !== entry.asking) {
+      entry.asking = asking;
+      hooks?.signal(id, { type: 'asking', asking });
+    }
+  }, ASKING_CHECK_MS);
+}
+
 /** Feeds a session's output to its terminal, on screen or not. */
 export function writeToTerminal(id: SessionId, data: string): void {
   const entry = entryFor(id);
-  entry.terminal.write(data);
+  entry.terminal.write(data, () => checkAskingSoon(id, entry));
   const now = Date.now();
   if (now - entry.lastOutputSignal >= OUTPUT_SIGNAL_MS) {
     entry.lastOutputSignal = now;
@@ -159,6 +210,9 @@ export function keepOnlyTerminals(ids: ReadonlyArray<SessionId>): void {
   for (const [id, entry] of entries) {
     if (alive.has(id)) {
       continue;
+    }
+    if (entry.askingCheck !== null) {
+      clearTimeout(entry.askingCheck);
     }
     entry.terminal.dispose();
     entry.element.remove();
