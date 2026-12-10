@@ -60,8 +60,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "${GITHUB_REF_NAME#v}" --generate-notes
+          # GitHub sometimes answers this with a server error, so it is tried a few times.
+          for attempt in 1 2 3 4; do
+            if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then exit 0; fi
+            if gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "${GITHUB_REF_NAME#v}" --generate-notes; then exit 0; fi
+            sleep $((attempt * 10))
+          done
+          echo "Could not create the release for $GITHUB_REF_NAME." >&2
+          exit 1
 
       - name: Build, sign, notarise and upload
         env:
