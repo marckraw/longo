@@ -1,4 +1,4 @@
-import { FolderPlus, PanelLeft, Plus, TriangleAlert } from 'lucide-react';
+import { FolderPlus, PanelLeft, Plus, Search, TriangleAlert } from 'lucide-react';
 import type { DragEvent, ReactNode } from 'react';
 import type { Group, GroupId, SessionInfo } from '@shared/types.ts';
 import { moveSession, newSession } from '@/lib/actions.ts';
@@ -220,6 +220,12 @@ export function Sidebar() {
           label="New group"
           keys="⇧⌘N"
           onClick={() => openDialog({ kind: 'new-group', sessionIds: [] })}
+        />
+        <FootAction
+          icon={<Search className="size-4" />}
+          label="Jump to a session"
+          keys="⌘K"
+          onClick={() => openDialog({ kind: 'jump' })}
         />
       </div>
     </aside>

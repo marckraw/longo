@@ -12,6 +12,7 @@ export type OpenDialog =
   | { kind: 'edit-group'; groupId: GroupId }
   | { kind: 'close-all'; groupId: GroupId }
   | { kind: 'settings' }
+  | { kind: 'jump' }
   | null;
 
 interface Store {
@@ -21,6 +22,8 @@ interface Store {
   home: string;
   settings: Settings;
   selectedId: SessionId | null;
+  /** When you were last in each session, in ms. Jump lists the most recent first. */
+  seenAt: Record<SessionId, number>;
   statuses: Record<SessionId, SessionStatus>;
   dialog: OpenDialog;
   /** The session whose name is being typed in its row, or null */
@@ -75,6 +78,7 @@ export const useAppStore = create<Store>((set, get) => ({
   // Until the main process says what they are.
   settings: { resumeAgents: true },
   selectedId: null,
+  seenAt: {},
   statuses: {},
   dialog: null,
   renamingId: null,
@@ -145,3 +149,12 @@ export const useAppStore = create<Store>((set, get) => ({
   toggleSidebar: () => set({ sidebarOpen: !get().sidebarOpen }),
   setDrag: (drag) => set({ drag }),
 }));
+
+// You were in a session until the moment you left it, however that happened:
+// a click, a shortcut, a jump, or the session before it ending.
+useAppStore.subscribe((state, before) => {
+  const left = before.selectedId;
+  if (left !== null && left !== state.selectedId) {
+    useAppStore.setState({ seenAt: { ...state.seenAt, [left]: Date.now() } });
+  }
+});

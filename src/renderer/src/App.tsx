@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { AppCommand } from '@shared/ipc.ts';
 import { CloseAllDialog } from '@/components/CloseAllDialog.tsx';
 import { GroupDialog } from '@/components/GroupDialog.tsx';
+import { JumpDialog } from '@/components/JumpDialog.tsx';
 import { SettingsDialog } from '@/components/SettingsDialog.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
 import { TerminalPane } from '@/components/TerminalPane.tsx';
@@ -21,6 +22,17 @@ function runCommand(command: AppCommand): void {
       return;
     case 'open-settings':
       state.openDialog({ kind: 'settings' });
+      return;
+    case 'jump':
+      // Command K opens Jump, and closes it again.
+      if (state.dialog?.kind === 'jump') {
+        state.openDialog(null);
+        if (state.selectedId) {
+          focusTerminal(state.selectedId);
+        }
+      } else {
+        state.openDialog({ kind: 'jump' });
+      }
       return;
     case 'close-session':
       if (state.selectedId) {
@@ -59,6 +71,9 @@ function Dialogs() {
   }
   if (dialog.kind === 'settings') {
     return <SettingsDialog onClose={close} />;
+  }
+  if (dialog.kind === 'jump') {
+    return <JumpDialog onClose={close} />;
   }
   const group = groups.find((candidate) => candidate.id === dialog.groupId);
   if (!group) {

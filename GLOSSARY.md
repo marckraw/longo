@@ -22,7 +22,7 @@ The folder a session's shell is in right now. It changes whenever you `cd`. It i
 The command-line program a session runs first, such as zsh. Every session has exactly one at a time.
 
 **Restore**
-Bringing back, when the app starts, the sessions that were open when it last ran. A restored session has its place in the sidebar, its group, its given name, its current folder and what its screen showed. It has a new shell. What was running in the old one is not started again, except an agent: see _Resume_.
+Bringing back, when the app starts, the sessions that were open when it last ran. A restored session has its place in the sidebar, its group, its given name, its current folder and what its screen showed. It has a new shell. What was running in the old one is not started again, except an agent: see _Resume_. What a full-screen program drew, Claude Code included, is not part of what its screen showed: only the shell's own lines are kept.
 
 **Agent**
 A coding agent program running inside a session, such as Claude Code or Codex. A session has an agent only while one is in the foreground.
@@ -86,6 +86,9 @@ The area of the window that shows one session's screen. The first draft shows a 
 
 **Pane bar**
 The strip above a pane that says which session it shows and that session's current folder.
+
+**Jump**
+The list that Command K opens, for going to a session by typing a few letters of its name, group, current folder or program. With nothing typed it lists the sessions that need you first, then the rest by how recently you were in them.
 
 **Settings**
 The dialog that holds the app's settings, opened with Command comma. A setting is a row: its name, a sentence saying what it does, and a switch. A change takes effect at once and is kept.

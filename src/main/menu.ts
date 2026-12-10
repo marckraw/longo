@@ -67,7 +67,19 @@ export function installMenu(
     },
     {
       label: 'Window',
-      submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, ...selectSession],
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        {
+          id: 'jump',
+          label: 'Jump to a Session…',
+          accelerator: 'Command+K',
+          click: () => send({ type: 'jump' }),
+        },
+        { type: 'separator' },
+        ...selectSession,
+      ],
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));

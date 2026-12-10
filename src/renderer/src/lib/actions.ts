@@ -12,6 +12,27 @@ export async function newSession(groupId: GroupId | null): Promise<void> {
   useAppStore.getState().select(session.id);
 }
 
+/** Starts a session and gives it a name, as Jump does when nothing matches what was typed. */
+export async function startNamedSession(name: string): Promise<void> {
+  const session = await window.api.sessions.create(null, currentPaneSize());
+  useAppStore.getState().select(session.id);
+  await window.api.sessions.rename(session.id, name);
+}
+
+/** Goes to a session. If it is in a collapsed group, the group opens so its row can be seen. */
+export async function jumpTo(id: SessionId): Promise<void> {
+  const state = useAppStore.getState();
+  const session = state.sessions.find((candidate) => candidate.id === id);
+  if (!session) {
+    return;
+  }
+  state.select(id);
+  const group = state.groups.find((candidate) => candidate.id === session.groupId);
+  if (group?.collapsed === true) {
+    await window.api.groups.setCollapsed(group.id, false);
+  }
+}
+
 export async function closeSession(id: SessionId): Promise<void> {
   await window.api.sessions.close(id);
 }

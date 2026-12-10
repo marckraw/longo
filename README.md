@@ -82,6 +82,19 @@ really drew (`session-screen.screens.ts`), and the QA run drives a stand-in agen
 (`e2e/fixtures/fake-agent.sh`) through a real shell in the real app. Both are tied to
 how Claude Code behaves today, so a change there shows up as a failing test.
 
+## Jump to a session
+
+Command K, or the row at the foot of the sidebar, opens a list of every session:
+those that need you first, then the rest by how recently you were in them. Typing
+narrows it by name, group, current folder or running program, and the start of each
+word is enough ("fps" finds Fix preset sync). Enter goes to the chosen session, and
+opens its group if that was collapsed. When nothing matches, Enter starts a session
+with what you typed as its name.
+
+What matches, in what order, and which letters are marked is decided in
+`src/shared/jump.ts`. How recently you were in a session is kept only while the app
+runs.
+
 ## Restoring sessions
 
 When the app starts it brings back the sessions that were open when it last ran:
@@ -95,13 +108,18 @@ its conversation: the app types `claude --resume <conversation>` into the new sh
 once the shell is ready. Such a session starts with a clean screen, because the agent
 draws its conversation again. Nothing else that was running is started again. Resume
 agents can be switched off in Settings (Command comma); sessions then come back as
-shells under their old screens.
+shells under their old screens. For a session that held Claude Code that is only the
+shell's own lines, not the conversation: see the next list.
 
 - A session is saved when it starts and whenever its group, name or folder changes,
   and forgotten when it ends. So sessions come back after a crash too.
 - What the terminals show is saved when the app quits, and every 30 seconds for
   those that have printed something new: the screen and the last 5,000 lines above it.
   It is kept as plain text in `terminal-app.db`, so whatever was on screen is on disk.
+- A full-screen program's own screen is not saved, only the shell's lines around it.
+  Claude Code is such a program: it draws on the terminal's alternate screen. So with
+  Resume agents off, a session that held it comes back showing its prompt and the
+  `claude` command line, not what the agent drew.
 - A session you have not typed into since it was restored keeps the screen it had.
 - If a session's folder has gone, it starts in the home folder. If its group has
   gone, it has no group.
@@ -155,7 +173,8 @@ sessions themselves come back. An update you ignore is installed the next time y
 
 ## Not done yet
 
-- Split panes, and "Jump to a session". Both are in the designs or the glossary's open list.
+- Split panes. The designs have the buttons; the glossary's open list has the question.
+- Jump does not find groups, or what is on a session's screen.
 - Resuming any agent but Claude Code, or with the options it was started with.
 - Settings holds one setting. The terminal's font size is not one yet.
 - The window's size and position are not remembered.

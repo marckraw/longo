@@ -79,6 +79,7 @@ export const appCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('new-group') }),
   z.object({ type: z.literal('close-session') }),
   z.object({ type: z.literal('open-settings') }),
+  z.object({ type: z.literal('jump') }),
   z.object({ type: z.literal('select-session'), index: z.number().int() }),
 ]);
 
