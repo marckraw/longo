@@ -57,6 +57,45 @@ screen, then creates sessions and groups the way a person would. Because a real 
 cannot be made to "need you" on command, a run pins sessions into fixed states to
 photograph them. The screenshots are meant to be laid over the designs.
 
+## Releasing
+
+Pushing a version tag releases the app:
+
+```sh
+pnpm version patch          # or minor, or major: bumps package.json and tags the commit
+git push --follow-tags
+```
+
+The Release workflow then checks the code, drives the real app through the QA tests
+on a Mac, builds it, signs it with the Developer ID certificate, has Apple notarise
+it, and publishes a GitHub release with the `.dmg` and the files the updater reads.
+
+It needs these repository secrets:
+
+| Secret                        | What it is                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| `MAC_CERTIFICATE_P12`         | The Developer ID Application certificate, exported as `.p12` and base64-encoded |
+| `MAC_CERTIFICATE_PASSWORD`    | The password that `.p12` was exported with                                      |
+| `APPLE_ID`                    | The Apple ID that owns the certificate                                          |
+| `APPLE_APP_SPECIFIC_PASSWORD` | An app-specific password for it, made at account.apple.com                      |
+| `APPLE_TEAM_ID`               | The team id shown in the certificate's name                                     |
+
+Without the last three the release is signed but not notarised: it runs on a Mac
+that already trusts it, and other Macs refuse it.
+
+`pnpm dist` builds the same signed `.dmg` on this Mac, without publishing.
+
+## Updates
+
+The installed app asks GitHub for a newer release when it starts and every four
+hours. It downloads one in the background and then says it is ready; restarting is
+always your choice, because a restart ends every session. An update you ignore is
+installed the next time you quit.
+
+The releases are in a private repository, so the check needs a GitHub token. The app
+takes it from the Keychain item `terminal-app-updates` if there is one, and otherwise
+from the `gh` command-line tool if this Mac is signed in to it.
+
 ## Not done yet
 
 - Split panes, and "Jump to a session". Both are in the designs or the glossary's open list.
@@ -64,4 +103,4 @@ photograph them. The screenshots are meant to be laid over the designs.
 - Needs you relies on the agent sending a terminal notification or bell.
 - The terminal's 16 colours are a first pass, not designed.
 - Sessions are not restored after a restart.
-- Packaging into a `.dmg`.
+- An app icon. The build uses Electron's default one.

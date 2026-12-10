@@ -81,6 +81,9 @@ const api: AppApi = {
         listener(appCommandSchema.parse(command));
       }),
   },
+  updates: {
+    install: () => tell(channels.updateInstall),
+  },
   qaTools: {
     failSaves: (fail) => tell(channels.qaFailSaves, fail),
   },

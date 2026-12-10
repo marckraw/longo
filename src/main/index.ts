@@ -10,6 +10,7 @@ import { currentState, registerIpc } from './ipc.ts';
 import { log } from './logger.ts';
 import { installMenu } from './menu.ts';
 import { createSessionManager } from './sessions/session-manager.ts';
+import { startUpdates } from './updates.ts';
 
 // Switches for automated QA runs: a throwaway data folder and a fixed appearance.
 const qaEnabled = process.env['TERMINAL_APP_QA'] === '1';
@@ -20,9 +21,13 @@ if (qaEnabled) {
   app.commandLine.appendSwitch('force-device-scale-factor', '1');
 }
 const dataFolder = process.env['TERMINAL_APP_USER_DATA'];
-if (dataFolder !== undefined) {
-  app.setPath('userData', dataFolder);
-}
+// The data folder is named here, not left to follow the app's display name, so
+// renaming the app never orphans the database. A development build keeps its own
+// folder, so it cannot disturb the installed app's data.
+app.setPath(
+  'userData',
+  dataFolder ?? join(app.getPath('appData'), app.isPackaged ? 'terminal-app' : 'terminal-app-dev'),
+);
 const appearance = process.env['TERMINAL_APP_APPEARANCE'];
 if (appearance === 'light' || appearance === 'dark') {
   nativeTheme.themeSource = appearance;
@@ -97,16 +102,35 @@ async function start(): Promise<void> {
     (error) => log.error('Could not save the groups', error),
   );
 
-  const announce = (): void => send(channels.stateChanged, currentState({ sessions, groups }));
+  const announce = (): void =>
+    send(channels.stateChanged, currentState({ sessions, groups, updates: updateParts }));
   const sessions = createSessionManager({
     onData: (id: SessionId, data: string) => send(channels.sessionData, id, data),
     onChange: announce,
   });
 
+  // Quitting waits for every shell to end first. See closeAll for why.
+  let readyToQuit = false;
+  const endEverything = async (): Promise<void> => {
+    await sessions.closeAll();
+    database.close();
+    readyToQuit = true;
+  };
+
+  const updates = startUpdates(announce);
+  const updateParts = {
+    ready: updates.ready,
+    install: async (): Promise<void> => {
+      await endEverything();
+      updates.restartIntoUpdate();
+    },
+  };
+
   registerIpc({
     sessions,
     groups,
     announce,
+    updates: updateParts,
     qa: { enabled: qaEnabled, setFailSaves: (fail) => (failSaves = fail) },
   });
   installMenu((command: AppCommand) => send(channels.command, command));
@@ -117,18 +141,12 @@ async function start(): Promise<void> {
   window = createWindow();
   log.info('Window is created');
 
-  // Quitting waits for every shell to end first. See closeAll for why.
-  let readyToQuit = false;
   app.on('before-quit', (event) => {
     if (readyToQuit) {
       return;
     }
     event.preventDefault();
-    void sessions.closeAll().then(() => {
-      database.close();
-      readyToQuit = true;
-      app.quit();
-    });
+    void endEverything().then(() => app.quit());
   });
 }
 

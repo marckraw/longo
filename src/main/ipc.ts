@@ -26,14 +26,20 @@ export interface IpcParts {
   /** Tells the window the state changed */
   announce: () => void;
   qa: { enabled: boolean; setFailSaves: (fail: boolean) => void };
+  updates: {
+    /** The version waiting for a restart, or null */
+    ready: () => string | null;
+    install: () => Promise<void>;
+  };
 }
 
-export function currentState(parts: Pick<IpcParts, 'sessions' | 'groups'>): AppState {
+export function currentState(parts: Pick<IpcParts, 'sessions' | 'groups' | 'updates'>): AppState {
   return {
     sessions: parts.sessions.list(),
     groups: parts.groups.list(),
     saveFailed: parts.groups.saveFailed(),
     home: homedir(),
+    updateReady: parts.updates.ready(),
   };
 }
 
@@ -132,6 +138,8 @@ export function registerIpc(parts: IpcParts): void {
     await groups.retrySave();
     announce();
   });
+
+  ipcMain.handle(channels.updateInstall, () => parts.updates.install());
 
   ipcMain.handle(channels.qaFailSaves, (_event, fail: unknown) => {
     if (parts.qa.enabled) {

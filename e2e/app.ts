@@ -28,8 +28,10 @@ export interface LaunchOptions {
 export async function launch(options: LaunchOptions = {}): Promise<RunningApp> {
   const dataFolder = options.dataFolder ?? mkdtempSync(join(tmpdir(), 'terminal-app-qa-'));
   mkdirSync(screenshots, { recursive: true });
+  // TERMINAL_APP_EXECUTABLE points the run at a packaged app instead of the build in out/.
+  const packaged = process.env['TERMINAL_APP_EXECUTABLE'];
   const app = await electron.launch({
-    args: [root],
+    ...(packaged === undefined ? { args: [root] } : { executablePath: packaged, args: [] }),
     cwd: root,
     // Playwright pretends the system is in light mode unless told otherwise.
     colorScheme: options.appearance ?? 'dark',

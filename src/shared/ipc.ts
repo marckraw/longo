@@ -48,6 +48,10 @@ export interface AppApi {
   commands: {
     onCommand: (listener: (command: AppCommand) => void) => Unsubscribe;
   };
+  updates: {
+    /** Ends every session, then restarts into the update that is waiting */
+    install: () => Promise<void>;
+  };
   /** Switches for automated QA runs. They do nothing unless `qa` is true. */
   qaTools: {
     /** Makes every save of the groups fail, or work again */
@@ -73,5 +77,6 @@ export const channels = {
   groupRestore: 'group:restore',
   groupRetrySave: 'group:retry-save',
   qaFailSaves: 'qa:fail-saves',
+  updateInstall: 'update:install',
   command: 'app:command',
 } as const;

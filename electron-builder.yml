@@ -1,0 +1,46 @@
+appId: dev.mrck.terminal-app
+productName: Terminal app
+copyright: Copyright © 2026 Marcin Krawczyk
+
+directories:
+  output: dist
+  buildResources: build
+
+# The built app, the database migrations, and the package manifest. Nothing else.
+files:
+  - out/**
+  - drizzle/**
+  - package.json
+
+# The shell bridge has a program of its own to start shells with. A program
+# cannot be run from inside the app's archive, so it is kept beside it.
+asarUnpack:
+  - node_modules/node-pty/**
+
+# node-pty ships ready-built for macOS, so there is nothing to compile.
+npmRebuild: false
+
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch: [arm64]
+    # Auto-update on macOS downloads the zip, not the dmg.
+    - target: zip
+      arch: [arm64]
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # Notarisation is switched on by the release workflow, which has Apple's credentials.
+  notarize: false
+
+dmg:
+  sign: false
+
+publish:
+  provider: github
+  owner: marckraw
+  repo: terminal-app
+  private: true
+  releaseType: release

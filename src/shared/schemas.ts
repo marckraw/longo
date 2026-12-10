@@ -39,6 +39,8 @@ export const appStateSchema = z.object({
   saveFailed: z.boolean(),
   /** The user's home folder, so a path can be shown as ~/Projects */
   home: z.string(),
+  /** The version of an update that has been downloaded and is waiting for a restart, or null */
+  updateReady: z.string().nullable(),
 });
 
 export const groupInputSchema = z.object({

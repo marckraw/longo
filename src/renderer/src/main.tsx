@@ -2,6 +2,7 @@ import './styles/app.css';
 import '@xterm/xterm/css/xterm.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { toast } from 'sonner';
 import { App } from './App.tsx';
 import { useAppStore } from './store/app-store.ts';
 import {
@@ -23,6 +24,25 @@ function followSystemAppearance(): void {
   dark.addEventListener('change', apply);
 }
 
+let announcedUpdate: string | null = null;
+
+/** Says once that an update is waiting. Restarting ends every session, so it is offered, never done. */
+function announceUpdate(version: string | null): void {
+  if (version === null || version === announcedUpdate) {
+    return;
+  }
+  announcedUpdate = version;
+  toast(`Version ${version} is ready. Restarting ends your sessions.`, {
+    duration: Number.POSITIVE_INFINITY,
+    action: {
+      label: 'Restart',
+      onClick: () => {
+        void window.api.updates.install();
+      },
+    },
+  });
+}
+
 async function start(): Promise<void> {
   followSystemAppearance();
   const store = useAppStore;
@@ -34,10 +54,13 @@ async function start(): Promise<void> {
   });
   window.api.sessions.onData(writeToTerminal);
   window.api.state.onChange((state) => {
+    announceUpdate(state.updateReady);
     store.getState().applyState(state);
     keepOnlyTerminals(state.sessions.map((session) => session.id));
   });
-  store.getState().applyState(await window.api.state.get());
+  const initial = await window.api.state.get();
+  store.getState().applyState(initial);
+  announceUpdate(initial.updateReady);
 
   // The terminal measures its font once, so the font has to be there first.
   await document.fonts.load("13px 'JetBrains Mono Variable'").catch(() => undefined);

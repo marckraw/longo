@@ -1,0 +1,81 @@
+name: Release
+
+# Pushing a version tag releases the app:
+#   pnpm version patch && git push --follow-tags
+# The workflow checks the code, drives the real app through its QA tests, then
+# builds, signs, notarises and publishes it. The installed app picks the new
+# version up through its own update check.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, test and publish
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check that the tag matches the version in package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag is $GITHUB_REF_NAME but package.json says $version." >&2
+            exit 1
+          fi
+
+      - run: pnpm check
+
+      - name: QA the real app
+        run: pnpm qa
+
+      - name: Keep the QA screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-screenshots
+          path: |
+            e2e/screenshots
+            test-results
+          if-no-files-found: ignore
+
+      - name: Build, sign, notarise and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The Developer ID certificate, as a base64 .p12 file, and its password.
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE_P12 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          # Apple's notary service signs in with an app-specific password.
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then
+            echo "The signing certificate is not set up. See 'Releasing' in the README." >&2
+            exit 1
+          fi
+          notarize=false
+          if [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ]; then notarize=true; fi
+          pnpm exec electron-builder --mac --publish always -c.mac.notarize=$notarize
+
+      - name: Write the release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          notes=$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body)
+          gh release edit "$GITHUB_REF_NAME" --notes "$notes"

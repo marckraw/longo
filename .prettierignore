@@ -5,3 +5,4 @@ drizzle
 test-results
 playwright-report
 src/renderer/src/styles/tokens.css
+dist
