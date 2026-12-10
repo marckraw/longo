@@ -79,8 +79,11 @@ function createWindow(): BrowserWindow {
 }
 
 async function start(): Promise<void> {
+  log.info('Starting');
   const migrations = join(app.getAppPath(), 'drizzle');
   const database = await openDatabase(join(app.getPath('userData'), 'terminal-app.db'), migrations);
+
+  log.info('Database is open');
 
   let failSaves = false;
   const groups = createGroupsStore(
@@ -109,12 +112,23 @@ async function start(): Promise<void> {
   installMenu((command: AppCommand) => send(channels.command, command));
 
   // The app opens with one session, so there is always a terminal to type in.
-  sessions.create(null);
+  sessions.create(null, null);
+  log.info('First session is running');
   window = createWindow();
+  log.info('Window is created');
 
-  app.on('before-quit', () => {
-    sessions.closeAll();
-    database.close();
+  // Quitting waits for every shell to end first. See closeAll for why.
+  let readyToQuit = false;
+  app.on('before-quit', (event) => {
+    if (readyToQuit) {
+      return;
+    }
+    event.preventDefault();
+    void sessions.closeAll().then(() => {
+      database.close();
+      readyToQuit = true;
+      app.quit();
+    });
   });
 }
 

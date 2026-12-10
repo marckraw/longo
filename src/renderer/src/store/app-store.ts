@@ -26,13 +26,20 @@ interface Store {
   now: number;
   /** A session that was just asked for and should be selected once it exists */
   pendingId: SessionId | null;
+  /** Sessions whose status a QA run has pinned */
+  pinned: Array<SessionId>;
   /** The session being dragged, and what it is over: a group, 'ungrouped', or nothing */
   drag: { sessionId: SessionId | null; over: GroupId | 'ungrouped' | null };
 
   applyState: (state: AppState) => void;
   select: (id: SessionId | null) => void;
   signal: (id: SessionId, signal: SessionSignal) => void;
-  setStatus: (id: SessionId, status: SessionStatus) => void;
+  /**
+   * Fixes a session's status so that nothing changes it. Only QA runs use this:
+   * a real agent cannot be made to "need you" on command, so a run pins the
+   * state it wants to photograph.
+   */
+  pinStatus: (id: SessionId, status: SessionStatus) => void;
   tick: (now: number) => void;
   openDialog: (dialog: OpenDialog) => void;
   toggleSidebar: () => void;
@@ -66,19 +73,18 @@ export const useAppStore = create<Store>((set, get) => ({
   sidebarOpen: true,
   now: Date.now(),
   pendingId: null,
+  pinned: [],
   drag: { sessionId: null, over: null },
 
   applyState: (state) => {
-    const { selectedId, statuses, pendingId } = get();
+    const { selectedId, statuses, pendingId, pinned } = get();
     const now = Date.now();
     const nextStatuses: Record<SessionId, SessionStatus> = {};
     for (const session of state.sessions) {
       const status = statuses[session.id] ?? initialStatus(now);
-      nextStatuses[session.id] = reduceStatus(
-        status,
-        { type: 'foreground', foreground: session.foreground },
-        now,
-      );
+      nextStatuses[session.id] = pinned.includes(session.id)
+        ? status
+        : reduceStatus(status, { type: 'foreground', foreground: session.foreground }, now);
     }
     const ordered = orderedSessions(state.sessions, state.groups);
     const arrived = pendingId !== null && ordered.some((session) => session.id === pendingId);
@@ -102,7 +108,7 @@ export const useAppStore = create<Store>((set, get) => ({
 
   signal: (id, signal) => {
     const current = get().statuses[id];
-    if (!current) {
+    if (!current || get().pinned.includes(id)) {
       return;
     }
     const next = reduceStatus(current, signal, Date.now());
@@ -111,12 +117,16 @@ export const useAppStore = create<Store>((set, get) => ({
     }
   },
 
-  setStatus: (id, status) => set({ statuses: { ...get().statuses, [id]: status } }),
+  pinStatus: (id, status) =>
+    set({ statuses: { ...get().statuses, [id]: status }, pinned: [...get().pinned, id] }),
 
   tick: (now) => {
     const statuses = { ...get().statuses };
+    const { pinned } = get();
     for (const [id, status] of Object.entries(statuses)) {
-      statuses[id] = reduceStatus(status, { type: 'tick' }, now);
+      if (!pinned.includes(id)) {
+        statuses[id] = reduceStatus(status, { type: 'tick' }, now);
+      }
     }
     set({ statuses, now });
   },

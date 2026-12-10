@@ -88,3 +88,21 @@ export async function readWorkingFolders(pids: Array<number>): Promise<Map<numbe
     return new Map();
   }
 }
+
+/**
+ * Decides which program to show as a session's foreground. A shell runs many
+ * short programs while it starts up, and showing each would make the row's name
+ * flicker. So a program is only shown once it has been in the foreground on two
+ * checks in a row; going back to the shell itself shows at once.
+ */
+export function settledForeground(
+  shown: string,
+  lastSeen: string,
+  seenNow: string,
+  shellName: string,
+): string {
+  if (seenNow === shellName || seenNow === lastSeen) {
+    return seenNow;
+  }
+  return shown;
+}

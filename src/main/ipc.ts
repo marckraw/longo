@@ -12,6 +12,7 @@ import {
   groupInputSchema,
   sessionIdSchema,
   sessionIdsSchema,
+  terminalSizeOrNullSchema,
   terminalSizeSchema,
   textSchema,
 } from '@shared/schemas.ts';
@@ -69,8 +70,11 @@ export function registerIpc(parts: IpcParts): void {
 
   ipcMain.handle(channels.stateGet, () => currentState(parts));
 
-  ipcMain.handle(channels.sessionCreate, (_event, groupId: unknown) =>
-    sessions.create(knownGroup(groupIdOrNullSchema.parse(groupId))),
+  ipcMain.handle(channels.sessionCreate, (_event, groupId: unknown, size: unknown) =>
+    sessions.create(
+      knownGroup(groupIdOrNullSchema.parse(groupId)),
+      terminalSizeOrNullSchema.parse(size),
+    ),
   );
   ipcMain.handle(channels.sessionClose, (_event, id: unknown) => {
     sessions.close(sessionIdSchema.parse(id));

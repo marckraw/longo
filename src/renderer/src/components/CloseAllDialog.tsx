@@ -34,9 +34,10 @@ export function busySummary(statuses: Array<SessionStatus>): string {
 }
 
 export function CloseAllDialog({ group, onClose }: { group: Group; onClose: () => void }) {
-  const sessions = useAppStore((state) =>
-    state.sessions.filter((session) => session.groupId === group.id),
-  );
+  // Filtering happens here, not in the selector: a selector that builds a new
+  // list on every call makes the store think the state changed each time.
+  const allSessions = useAppStore((state) => state.sessions);
+  const sessions = allSessions.filter((session) => session.groupId === group.id);
   const statuses = useAppStore((state) => state.statuses);
   const count = sessions.length;
   const title =
@@ -47,7 +48,7 @@ export function CloseAllDialog({ group, onClose }: { group: Group; onClose: () =
 
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent className="w-md max-w-md gap-4 rounded-xl p-6 sm:max-w-md">
+      <AlertDialogContent className="w-md gap-4 rounded-xl p-6 data-[size=default]:max-w-md data-[size=default]:sm:max-w-md">
         <AlertDialogHeader className="gap-2 text-left">
           <AlertDialogTitle className="text-lg leading-7 font-semibold">{title}</AlertDialogTitle>
           <AlertDialogDescription className="text-xs text-ink-muted">
@@ -55,7 +56,7 @@ export function CloseAllDialog({ group, onClose }: { group: Group; onClose: () =
             group stays.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter className="gap-2.5">
+        <AlertDialogFooter>
           <AlertDialogCancel className="h-9 rounded-md px-4">Cancel</AlertDialogCancel>
           <AlertDialogAction
             className="h-9 rounded-md bg-state-failed px-4 text-on-danger hover:bg-state-failed/90"

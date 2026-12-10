@@ -27,7 +27,8 @@ export interface AppApi {
     onChange: (listener: (state: AppState) => void) => Unsubscribe;
   };
   sessions: {
-    create: (groupId: GroupId | null) => Promise<SessionInfo>;
+    /** Starts a session. `size` is the pane's size, so the shell starts at the right width. */
+    create: (groupId: GroupId | null, size: TerminalSize | null) => Promise<SessionInfo>;
     close: (id: SessionId) => Promise<void>;
     closeMany: (ids: Array<SessionId>) => Promise<void>;
     move: (id: SessionId, groupId: GroupId | null) => Promise<void>;

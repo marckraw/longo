@@ -70,6 +70,7 @@ export const appCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('select-session'), index: z.number().int() }),
 ]);
 
+export const terminalSizeOrNullSchema = terminalSizeSchema.nullable();
 export const sessionIdSchema = z.string();
 export const groupIdOrNullSchema = z.string().nullable();
 export const sessionIdsSchema = z.array(z.string());

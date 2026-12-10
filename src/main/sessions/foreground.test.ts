@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { foregroundOf, parseProcessTable, parseWorkingFolders, programName } from './foreground.ts';
+import {
+  foregroundOf,
+  parseProcessTable,
+  parseWorkingFolders,
+  programName,
+  settledForeground,
+} from './foreground.ts';
 
 const table = parseProcessTable(
   [
@@ -41,5 +47,19 @@ describe('parseWorkingFolders', () => {
     );
     expect(folders.get(700)).toBe('/Users/me/Downloads');
     expect(folders.get(900)).toBe('/Users/me/Projects/app');
+  });
+});
+
+describe('settledForeground', () => {
+  it('ignores a program seen only once', () => {
+    expect(settledForeground('zsh', 'zsh', 'bash', 'zsh')).toBe('zsh');
+  });
+
+  it('shows a program seen twice in a row', () => {
+    expect(settledForeground('zsh', 'claude', 'claude', 'zsh')).toBe('claude');
+  });
+
+  it('goes back to the shell at once', () => {
+    expect(settledForeground('claude', 'claude', 'zsh', 'zsh')).toBe('zsh');
   });
 });

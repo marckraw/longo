@@ -4,9 +4,10 @@
 import { toast } from 'sonner';
 import type { Group, GroupId, SessionId } from '@shared/types.ts';
 import { useAppStore } from '@/store/app-store.ts';
+import { currentPaneSize } from '@/terminal/terminal-registry.ts';
 
 export async function newSession(groupId: GroupId | null): Promise<void> {
-  const session = await window.api.sessions.create(groupId);
+  const session = await window.api.sessions.create(groupId, currentPaneSize());
   useAppStore.getState().select(session.id);
 }
 

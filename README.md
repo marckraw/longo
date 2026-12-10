@@ -1,0 +1,67 @@
+# Terminal app
+
+A terminal for running coding agents, with a sidebar we fully control. macOS only.
+
+It is an Electron app around xterm.js. The terminal itself is not ours; the window
+around it is: the sidebar of sessions, how a session is named, and how it shows that
+an agent is working or waiting for you.
+
+The words used here (session, group, conversation, state) are defined in
+[GLOSSARY.md](GLOSSARY.md). The designs are in puls, linked from the Linear project.
+
+## Run it
+
+```sh
+pnpm install
+pnpm dev        # the app, reloading as you edit
+```
+
+Other commands:
+
+| Command            | What it does                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------- |
+| `pnpm check`       | Type-check, lint, check formatting and run the unit tests                           |
+| `pnpm qa`          | Build the app and drive it with Playwright, saving screenshots to `e2e/screenshots` |
+| `pnpm test`        | Unit tests only                                                                     |
+| `pnpm tokens`      | Regenerate the Tailwind colours after changing `tokens.json`                        |
+| `pnpm db:generate` | Write a new database migration after changing `src/main/db/schema.ts`               |
+| `pnpm format`      | Format everything with Prettier                                                     |
+
+## How it fits together
+
+```
+src/shared     Types, validation schemas and the pure rules: group names,
+               session state, row labels. Used by both sides, tested alone.
+src/main       The main process: runs the shells (node-pty), keeps the groups
+               (in memory, saved to SQLite through Drizzle), answers the window.
+src/preload    The bridge. It is the whole of what the window can ask for, and it
+               checks every answer against its schema.
+src/renderer   The window: React, Tailwind, shadcn components, and one xterm.js
+               terminal per session.
+e2e            Playwright tests that start the real app.
+```
+
+- **Sessions** live in the main process. Each is one shell. They end when the app quits.
+- **Groups** are saved in `terminal-app.db` in the app's data folder. Which session is
+  in which group is kept in memory, because sessions do not outlive the app yet.
+- **Colours** come from `tokens.json`, the same file the designs read. `pnpm tokens`
+  turns it into `src/renderer/src/styles/tokens.css`. Light and dark follow macOS.
+- **Session state** (working, needs you, done) is worked out in `src/shared/session-state.ts`
+  from what a terminal can see: which program is in the foreground, whether it is
+  printing, and whether it sent a notification.
+
+## QA
+
+`pnpm qa` starts the built app with a throwaway data folder and a window kept off
+screen, then creates sessions and groups the way a person would. Because a real agent
+cannot be made to "need you" on command, a run pins sessions into fixed states to
+photograph them. The screenshots are meant to be laid over the designs.
+
+## Not done yet
+
+- Split panes, and "Jump to a session". Both are in the designs or the glossary's open list.
+- The Failed state is drawn but nothing detects it yet.
+- Needs you relies on the agent sending a terminal notification or bell.
+- The terminal's 16 colours are a first pass, not designed.
+- Sessions are not restored after a restart.
+- Packaging into a `.dmg`.

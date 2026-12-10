@@ -129,11 +129,12 @@ export function GroupDialog({ group, initialSessionIds, onClose }: GroupDialogPr
             {listed.length === 0 ? (
               <p className="text-xs text-ink-faint">There are no sessions to add yet.</p>
             ) : (
-              <ul className="flex max-h-64 flex-col overflow-y-auto rounded-lg border border-line bg-surface-terminal p-1">
+              <ul className="flex max-h-74 flex-col overflow-y-auto rounded-lg border border-line bg-surface-terminal p-1">
                 {listed.map((session) => (
                   <li key={session.id}>
                     <label className="flex items-center gap-2.5 rounded-sm p-2 hover:bg-surface-selected/60">
                       <Checkbox
+                        className="rounded-sm border-ink-faint data-checked:border-focus data-checked:bg-focus data-checked:text-on-focus dark:data-checked:bg-focus"
                         checked={chosen.has(session.id)}
                         onCheckedChange={(checked) => toggle(session.id, checked)}
                       />

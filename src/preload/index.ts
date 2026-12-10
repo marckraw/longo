@@ -52,7 +52,7 @@ const api: AppApi = {
       }),
   },
   sessions: {
-    create: (groupId) => ask(sessionInfoSchema, channels.sessionCreate, groupId),
+    create: (groupId, size) => ask(sessionInfoSchema, channels.sessionCreate, groupId, size),
     close: (id) => tell(channels.sessionClose, id),
     closeMany: (ids) => tell(channels.sessionCloseMany, ids),
     move: (id, groupId) => tell(channels.sessionMove, id, groupId),

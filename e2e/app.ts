@@ -41,12 +41,43 @@ export async function launch(options: LaunchOptions = {}): Promise<RunningApp> {
       TERMINAL_APP_APPEARANCE: options.appearance ?? 'dark',
     },
   });
-  const page = await app.firstWindow();
-  await page.waitForSelector('[data-session-row]');
+  // Keep what the main process prints, so a failed start can say how far it got.
+  let mainLog = '';
+  const keep = (chunk: unknown): void => {
+    mainLog += String(chunk);
+  };
+  app.process().stdout?.on('data', keep);
+  app.process().stderr?.on('data', keep);
+
+  let page: Page;
+  try {
+    page = await app.firstWindow({ timeout: 15_000 });
+    await page.waitForSelector('[data-session-row]', { timeout: 15_000 });
+  } catch (error) {
+    app.process().kill('SIGKILL');
+    throw new Error(`The app did not open its window. Its log:\n${mainLog}`, { cause: error });
+  }
   return { app, page, dataFolder };
 }
 
+/**
+ * Takes a picture of the window. It first waits for the selected session's
+ * shell to have printed something, because several shells starting at once can
+ * take a few seconds, and a picture of an empty terminal says nothing.
+ */
 export async function shot(page: Page, name: string): Promise<void> {
+  await page
+    .waitForFunction(
+      () => {
+        const id = window.qa?.store.getState().selectedId;
+        return (
+          id !== null && id !== undefined && (window.qa?.readTerminalText(id) ?? '').trim() !== ''
+        );
+      },
+      undefined,
+      { timeout: 10_000 },
+    )
+    .catch(() => undefined);
   await page.screenshot({ path: join(screenshots, `${name}.png`), scale: 'css' });
 }
 
@@ -73,7 +104,7 @@ export async function terminalText(page: Page, id: string): Promise<string> {
  * Puts a session into a fixed state. A real agent cannot be made to "need you"
  * on command, so screenshots of each state are set up this way.
  */
-export async function setStatus(
+export async function pinStatus(
   page: Page,
   id: string,
   state: SessionState,
@@ -82,7 +113,7 @@ export async function setStatus(
   await page.evaluate(
     ([sessionId, nextState, more]) => {
       const now = Date.now();
-      window.qa?.store.getState().setStatus(sessionId, {
+      window.qa?.store.getState().pinStatus(sessionId, {
         state: nextState,
         since: now,
         agent: true,

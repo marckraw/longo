@@ -29,6 +29,8 @@ const FONT = "'JetBrains Mono Variable', ui-monospace, monospace";
 const OUTPUT_SIGNAL_MS = 250;
 
 const entries = new Map<SessionId, Entry>();
+/** The size of the terminal that was fitted to the pane last, for starting new sessions at it. */
+let paneSize: { cols: number; rows: number } | null = null;
 let appearance: Appearance = 'dark';
 let hooks: TerminalHooks | null = null;
 
@@ -47,6 +49,8 @@ function notificationText(payload: string): string {
 
 function create(id: SessionId): Entry {
   const terminal = new Terminal({
+    // Starting at the pane's size means the shell is not resized the moment it is shown.
+    ...paneSize,
     fontFamily: FONT,
     fontSize: 13,
     lineHeight: 1.6,
@@ -128,13 +132,20 @@ export function showTerminal(id: SessionId, host: HTMLElement): void {
     }
   }
   entry.fit.fit();
+  paneSize = { cols: entry.terminal.cols, rows: entry.terminal.rows };
   entry.terminal.focus();
+}
+
+/** The pane's current size in columns and rows, or null before any terminal has been shown. */
+export function currentPaneSize(): { cols: number; rows: number } | null {
+  return paneSize;
 }
 
 export function fitTerminal(id: SessionId): void {
   const entry = entries.get(id);
   if (entry?.opened) {
     entry.fit.fit();
+    paneSize = { cols: entry.terminal.cols, rows: entry.terminal.rows };
   }
 }
 

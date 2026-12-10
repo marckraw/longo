@@ -8,11 +8,18 @@ import type { IPty } from 'node-pty';
 import type { TerminalSize } from '@shared/ipc.ts';
 import type { GroupId, SessionId, SessionInfo } from '@shared/types.ts';
 import { log } from '../logger.ts';
-import { foregroundOf, readProcessTable, readWorkingFolders } from './foreground.ts';
+import {
+  foregroundOf,
+  readProcessTable,
+  readWorkingFolders,
+  settledForeground,
+} from './foreground.ts';
 
 interface LiveSession {
   info: SessionInfo;
   pty: IPty;
+  /** The foreground program found on the last check, shown only once it has stayed */
+  lastSeenForeground: string;
   /** Output waiting to be sent to the window in one message */
   pending: string;
   flushTimer: NodeJS.Timeout | null;
@@ -27,7 +34,8 @@ export interface SessionEvents {
 
 export interface SessionManager {
   list: () => Array<SessionInfo>;
-  create: (groupId: GroupId | null) => SessionInfo;
+  /** Starts a shell. Without a size it starts at 100 by 30 and is resized once it is shown. */
+  create: (groupId: GroupId | null, size: TerminalSize | null) => SessionInfo;
   close: (id: SessionId) => void;
   write: (id: SessionId, data: string) => void;
   resize: (id: SessionId, size: TerminalSize) => void;
@@ -37,12 +45,20 @@ export interface SessionManager {
   setGroupMembers: (groupId: GroupId, ids: Array<SessionId>) => void;
   /** The sessions in a group, and ungroups them */
   releaseGroup: (groupId: GroupId) => Array<SessionId>;
-  closeAll: () => void;
+  /**
+   * Ends every session and resolves once their shells have gone. The app must
+   * wait for this before it quits: a shell that reports its exit while the app
+   * is already shutting down crashes the shell bridge.
+   */
+  closeAll: () => Promise<void>;
 }
 
 const POLL_MS = 1500;
 /** Output is gathered for this long before it is sent, so a busy program does not flood the window. */
 const FLUSH_MS = 6;
+/** How long a shell gets to exit on its own when the app quits. */
+const STUBBORN_SHELL_MS = 800;
+const GIVE_UP_MS = 2000;
 
 /** The environment a session's shell starts with. */
 function shellEnvironment() {
@@ -60,6 +76,8 @@ function shellEnvironment() {
 
 export function createSessionManager(events: SessionEvents): SessionManager {
   const sessions = new Map<SessionId, LiveSession>();
+  /** Called once the last session has gone, while the app is waiting to quit */
+  let whenEmpty: (() => void) | null = null;
   const shell = process.env['SHELL'] ?? '/bin/zsh';
 
   const flush = (session: LiveSession): void => {
@@ -82,6 +100,9 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     }
     sessions.delete(id);
     events.onChange();
+    if (sessions.size === 0) {
+      whenEmpty?.();
+    }
   };
 
   const poll = async (): Promise<void> => {
@@ -92,7 +113,14 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     const [table, folders] = await Promise.all([readProcessTable(), readWorkingFolders(pids)]);
     let changed = false;
     for (const session of sessions.values()) {
-      const foreground = foregroundOf(session.pty.pid, table) ?? session.info.foreground;
+      const seenNow = foregroundOf(session.pty.pid, table) ?? session.info.foreground;
+      const foreground = settledForeground(
+        session.info.foreground,
+        session.lastSeenForeground,
+        seenNow,
+        session.info.shellName,
+      );
+      session.lastSeenForeground = seenNow;
       const cwd = folders.get(session.pty.pid) ?? session.info.cwd;
       if (foreground !== session.info.foreground || cwd !== session.info.cwd) {
         session.info = { ...session.info, foreground, cwd };
@@ -112,13 +140,13 @@ export function createSessionManager(events: SessionEvents): SessionManager {
   return {
     list: () => [...sessions.values()].map((session) => session.info),
 
-    create: (groupId) => {
+    create: (groupId, size) => {
       const cwd = homedir();
       // A login shell, so the session has the same PATH and setup as any other terminal.
       const pty = spawn(shell, ['-l'], {
         name: 'xterm-256color',
-        cols: 100,
-        rows: 30,
+        cols: size && size.cols >= 2 ? size.cols : 100,
+        rows: size && size.rows >= 1 ? size.rows : 30,
         cwd,
         env: shellEnvironment(),
       });
@@ -133,6 +161,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
           createdAt: Date.now(),
         },
         pty,
+        lastSeenForeground: shellName,
         pending: '',
         flushTimer: null,
       };
@@ -202,11 +231,24 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       return released;
     },
 
-    closeAll: () => {
-      clearInterval(timer);
-      for (const session of sessions.values()) {
-        session.pty.kill();
-      }
-    },
+    closeAll: () =>
+      new Promise<void>((resolve) => {
+        clearInterval(timer);
+        if (sessions.size === 0) {
+          resolve();
+          return;
+        }
+        whenEmpty = resolve;
+        for (const session of sessions.values()) {
+          session.pty.kill();
+        }
+        // A shell that ignores the polite request is stopped outright, and quitting never waits for ever.
+        setTimeout(() => {
+          for (const session of sessions.values()) {
+            session.pty.kill('SIGKILL');
+          }
+        }, STUBBORN_SHELL_MS);
+        setTimeout(resolve, GIVE_UP_MS);
+      }),
   };
 }
