@@ -1,0 +1,67 @@
+# longo.
+
+What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
+
+## 0.2.1
+
+- **Opens without the warning.** Apple now checks every release before it goes out, so a longo. you download opens the first time. macOS no longer refuses it, and there is no trip to System Settings to allow it.
+- **Release notes.** Each release now says what it brings, on its GitHub release.
+
+## 0.2.0
+
+- **The app is now longo.** Its file is `longo.app`. The name is how the store manager says "logo" in "Reklama w telewizji", the sketch accent. is named after.
+- **Your sessions come along.** The first time longo. starts it takes over what Terminal app kept: sessions, groups and settings.
+- **Install this one by hand.** An installed Terminal app cannot update itself into longo., because the app's identifier changed. Download the `.dmg` once; updates arrive by themselves again after that.
+
+## 0.1.8
+
+- **The Dock says who wants you.** The Dock icon carries the number of sessions that want you: an agent asking something, or a turn that failed.
+- **A notification when an agent needs you.** When a session starts to want you while the app is not in front, macOS shows its name, its group and what its row says. Clicking it brings the window forward on that session. Settings has a switch for it, on by default.
+- **New sessions start where you are.** A new session opens in the folder of the session you are in.
+- **The window opens where you left it**, and as large, unless that place is no longer on any screen.
+- **"Resumed", not "Done".** An agent the app started again after a restart says "Resumed" and where, until its next turn.
+- **Closing asks first** when the session's agent is working or waiting for your answer.
+
+## 0.1.7
+
+- **Drag the sidebar's edge** to make it wider or narrower, between 220 and 480 points. Double-clicking the edge puts it back to 304, and with the edge focused the left and right arrows move it 16 points at a time. The width is kept through a restart.
+
+## 0.1.6
+
+0.1.5 was tagged but never published: its QA run failed on GitHub's Mac. What it would have brought is here.
+
+- **Jump to a session.** Command K, or the row at the foot of the sidebar, lists every session: those that need you first, then the rest by how recently you were in them.
+- **Type to narrow it** by name, group, current folder or running program. The start of each word is enough: "fps" finds "Fix preset sync".
+- **Enter goes there**, and opens the session's group if it was collapsed. When nothing matches, Enter starts a session with what you typed as its name.
+
+## 0.1.4
+
+- **Sessions come back after a restart.** The same rows in the same order, their groups, the names you gave them, and the same one selected. Each gets a new shell in the folder the old one was in, below what its screen showed before.
+- **Agents resume by themselves.** A session that was running Claude Code starts it again and resumes its conversation.
+- **Settings** (Command comma), with one switch: Resume agents, on by default.
+- **After a crash too.** Sessions are saved as they change, and what the terminals show is saved every 30 seconds and on quit.
+
+## 0.1.3
+
+- **Name a session** from its right-click menu, or by double-clicking its row. The name stays whatever the session goes on to do; an empty name goes back to naming it automatically.
+- **Failed turns say Failed**: when a turn's last line is an API error, and when an agent dies with its spinner still up.
+- **Check for Updates offers to restart** when an update is ready.
+
+## 0.1.2
+
+- **An agent waiting at a prompt no longer says Working.** Working or not now comes from the agent's own status in the terminal title, and Needs you from a prompt on screen or a notification.
+- **Check for Updates** in the app menu.
+
+## 0.1.1
+
+- **Updates without signing in.** The app reads its updates from this repository's public releases.
+
+## 0.1.0
+
+The first release.
+
+- **Sessions in a sidebar**, each one a shell with a real terminal beside it.
+- **Groups**: create and edit them, move sessions by menu or by dragging, collapse them, delete with undo.
+- **Each row says what its session is doing**: working, needs you, or done.
+- **Light and dark**, following the macOS setting.
+- **Updates itself.** A new version downloads in the background and offers a restart. It never restarts on its own, because that would end every session.

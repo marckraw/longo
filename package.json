@@ -25,7 +25,9 @@
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "postinstall": "chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper",
     "package": "electron-vite build && electron-builder --mac --dir",
-    "dist": "electron-vite build && electron-builder --mac"
+    "dist": "electron-vite build && electron-builder --mac",
+    "release:check": "tsx scripts/release-check.ts",
+    "version": "tsx scripts/release-check.ts"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

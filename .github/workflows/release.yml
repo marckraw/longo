@@ -1,10 +1,12 @@
 name: Release
 
-# Pushing a version tag releases the app:
+# A release is a version tag on a commit main has. Write the version's notes in
+# CHANGELOG.md, then:
 #   pnpm version patch && git push --follow-tags
-# The workflow checks the code, drives the real app through its QA tests, then
-# builds, signs, notarises and publishes it. The installed app picks the new
-# version up through its own update check.
+# The workflow checks the tag, its notes and its secrets in the first minute, checks
+# the code, drives the real app through its QA tests, then builds, signs and notarises
+# it, checks the app as a Mac would, and publishes it. The installed app picks the new
+# version up through its own update check. "Releasing" in the README has the rest.
 
 on:
   push:
@@ -13,6 +15,7 @@ on:
 permissions:
   contents: write
 
+# One release at a time, whatever its tag, and a run under way is never cancelled.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -20,10 +23,28 @@ concurrency:
 jobs:
   release:
     name: Build, test and publish
+    # This repository's own run alone: a fork's tag builds, signs and publishes nothing.
+    if: github.repository == 'marckraw/longo'
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      # The team the Developer ID certificate belongs to. Not a secret: it is in the
+      # certificate's name, and so in every copy of the app.
+      APPLE_TEAM_ID: BBDY3ZEHGH
     steps:
       - uses: actions/checkout@v7
+        with:
+          # main's history too, to check the tag is on it.
+          fetch-depth: 0
+
+      # A release goes to everyone who has the app, so it is only ever a commit main has.
+      - name: Check the tag is on main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error title=Not on main::$GITHUB_REF_NAME points at $(git rev-parse --short HEAD), which main does not have. Push main, or tag a commit on it."
+            exit 1
+          fi
+
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -31,13 +52,26 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
-      - name: Check that the tag matches the version in package.json
+      # Before anything is built: every secret the release needs is set (each one
+      # missing is named), the tag names package.json's version, and CHANGELOG.md has
+      # the version's notes, which are written out to become the release's body.
+      - name: Check what the release needs, its version and its notes
+        env:
+          MAC_CERTIFICATE_P12: ${{ secrets.MAC_CERTIFICATE_P12 }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: pnpm exec tsx scripts/release-check.ts "$GITHUB_REF_NAME" "$RUNNER_TEMP/release-notes.md"
+
+      # Here, again before the draft, and once more right before publishing: a published
+      # release is never written over (installed apps may be reading its files), and a
+      # version only goes forward. Only a draft an earlier run left is filled again.
+      - name: Check the release can be published
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          version="v$(node -p "require('./package.json').version")"
-          if [ "$version" != "$GITHUB_REF_NAME" ]; then
-            echo "The tag is $GITHUB_REF_NAME but package.json says $version." >&2
-            exit 1
-          fi
+          gh release list --limit 1000 --json tagName,isDraft > "$RUNNER_TEMP/releases.json"
+          pnpm exec tsx scripts/release-plan.ts "$GITHUB_REF_NAME" "$RUNNER_TEMP/releases.json"
 
       - run: pnpm check
 
@@ -54,19 +88,28 @@ jobs:
             test-results
           if-no-files-found: ignore
 
-      # The release is made here, as a draft, before anything is uploaded. Left to
-      # itself the build tool creates one release per file it uploads, at the same time.
+      # The release is made here, as a draft with its notes, before anything is uploaded.
+      # Left to itself the build tool creates one release per file it uploads, at the
+      # same time.
       - name: Create a draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # GitHub sometimes answers this with a server error, so it is tried a few times.
+          title="longo. ${GITHUB_REF_NAME#v}"
+          # GitHub sometimes answers these with a server error, so they are tried a few
+          # times. A plan that refuses the release is not tried again: it ends the run.
           for attempt in 1 2 3 4; do
-            if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then exit 0; fi
-            if gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "${GITHUB_REF_NAME#v}" --generate-notes; then exit 0; fi
+            if gh release list --limit 1000 --json tagName,isDraft > "$RUNNER_TEMP/releases.json"; then
+              plan="$(pnpm exec tsx scripts/release-plan.ts "$GITHUB_REF_NAME" "$RUNNER_TEMP/releases.json")"
+              if [ "$plan" = "resume-draft" ]; then
+                if gh release edit "$GITHUB_REF_NAME" --title "$title" --notes-file "$RUNNER_TEMP/release-notes.md"; then exit 0; fi
+              else
+                if gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/release-notes.md"; then exit 0; fi
+              fi
+            fi
             sleep $((attempt * 10))
           done
-          echo "Could not create the release for $GITHUB_REF_NAME." >&2
+          echo "::error title=No draft release::Could not create the release for $GITHUB_REF_NAME."
           exit 1
 
       - name: Build, sign, notarise and upload
@@ -78,40 +121,47 @@ jobs:
           # Apple's notary service signs in with an app-specific password.
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          # The team the certificate belongs to. Not a secret: it is in the name of
-          # the certificate, and so in every copy of the app.
-          APPLE_TEAM_ID: BBDY3ZEHGH
-        run: |
-          if [ -z "$CSC_LINK" ]; then
-            echo "The signing certificate is not set up. See 'Releasing' in the README." >&2
-            exit 1
-          fi
-          notarize=false
-          if [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ]; then notarize=true; fi
-          pnpm exec electron-builder --mac --publish always -c.mac.notarize=$notarize
+        run: pnpm exec electron-builder --mac --publish always -c.mac.notarize=true -c.forceCodeSigning=true
 
-      # Looks at the app that was just built, before anyone can get it. A signed app
-      # that Apple has not notarised is one macOS refuses to open when it is downloaded,
-      # so once the release can ask for notarisation, nothing goes out without it.
+      # What a Mac will check, before anyone can get the app: its signature, Gatekeeper's
+      # verdict (a notarised Developer ID), the stapled ticket, its identity and version.
       - name: Check the app
-        env:
-          CAN_NOTARISE: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD != '' }}
         run: |
           app=dist/mac-arm64/longo.app
           codesign --verify --deep --strict --verbose=2 "$app"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = "dev.mrck.longo"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "${GITHUB_REF_NAME#v}"
-          if [ "$CAN_NOTARISE" != "true" ]; then
-            echo "::warning title=Not notarised::APPLE_ID and APPLE_APP_SPECIFIC_PASSWORD are not set, so this release is signed but not notarised. macOS refuses to open a downloaded copy until it is allowed by hand."
-            exit 0
-          fi
           spctl --assess --type execute --verbose=2 "$app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"
           grep -q "source=Notarized Developer ID" "$RUNNER_TEMP/spctl.txt"
           xcrun stapler validate "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = "dev.mrck.longo"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "${GITHUB_REF_NAME#v}"
+          # Electron looks for "<CFBundleName> Helper.app" when it starts, and quits without it.
+          name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$app/Contents/Info.plist")"
+          test -d "$app/Contents/Frameworks/$name Helper.app"
+          ls -l dist/*.dmg dist/*.zip dist/latest-mac.yml
 
-      # Installed apps only see a release once it stops being a draft, so this is
-      # the moment the update goes out.
+      # The QA run above drove the build in out/. This drives the app people will get:
+      # it has to open its window, run a shell, and bring its sessions back after a restart.
+      - name: Start the app that was built
+        run: |
+          LONGO_EXECUTABLE="$PWD/dist/mac-arm64/longo.app/Contents/MacOS/longo" \
+            pnpm exec playwright test e2e/terminal.spec.ts e2e/restore.spec.ts
+
+      # Installed apps only see a release once it stops being a draft, so this is the
+      # moment the update goes out. The plan has the last word, by version and never by
+      # timing: a newer version published since leaves this one a draft.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+        run: |
+          gh release list --limit 1000 --json tagName,isDraft > "$RUNNER_TEMP/releases.json"
+          plan="$(pnpm exec tsx scripts/release-plan.ts "$GITHUB_REF_NAME" "$RUNNER_TEMP/releases.json")"
+          if [ "$plan" != "resume-draft" ]; then
+            echo "::error title=No draft to publish::$GITHUB_REF_NAME has no draft release to publish ($plan)."
+            exit 1
+          fi
+          if ! gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -qx "latest-mac.yml"; then
+            echo "::error title=No update metadata::The release has no latest-mac.yml, so no installed app would see it."
+            exit 1
+          fi
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          echo "Published: https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"

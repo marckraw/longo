@@ -166,17 +166,37 @@ all of it, with a stand-in for Claude Code (`e2e/fixtures/fake-claude.sh`).
 
 ## Releasing
 
-Pushing a version tag releases the app:
+A release is a version tag on a commit `main` has, with its notes in `CHANGELOG.md`.
 
-```sh
-pnpm version patch          # or minor, or major: bumps package.json and tags the commit
-git push --follow-tags
-```
+1. **Write the notes.** Add a `## <version>` section at the top of `CHANGELOG.md` saying
+   what the release brings, one line per entry, and commit it. That section becomes the
+   release's body on GitHub.
+2. **Bump, tag and push.**
 
-The Release workflow then checks the code, drives the real app through the QA tests
-on a Mac, builds it, signs it with the Developer ID certificate, has Apple notarise
-it, checks that Apple did, and publishes a GitHub release with the `.dmg` and the files
-the updater reads.
+   ```sh
+   pnpm version patch          # or minor, or major: bumps package.json and tags the commit
+   git push --follow-tags
+   ```
+
+   `pnpm version` stops before it commits or tags when `CHANGELOG.md` has no notes for the
+   new version, so a forgotten section costs nothing.
+
+3. **Watch the run**: Actions → Release, about a quarter of an hour.
+
+The Release workflow, in order:
+
+1. checks the tag is on `main`, that it names `package.json`'s version, that the changelog
+   has its notes, and that every secret below is set, naming each one missing. A mistake
+   costs a minute, not a build;
+2. checks the release can be published: a published release is never written over, and a
+   version only goes forward;
+3. checks the code, and drives the real app through the QA tests on a Mac;
+4. creates a draft release with the notes, then builds the app, signs it with the
+   Developer ID certificate, has Apple notarise it, and uploads it;
+5. checks the app as a Mac would: its signature, Gatekeeper's verdict, the stapled ticket,
+   its identifier and version. Then it starts the packaged app itself and has it open its
+   window, run a shell and bring its sessions back after a restart;
+6. publishes the draft as the latest release. Installed apps see it from then on.
 
 It needs these repository secrets:
 
@@ -190,11 +210,19 @@ It needs these repository secrets:
 The team id is written in the workflow itself. It is not a secret: it is in the
 certificate's name, and so in every copy of the app.
 
-Without the last two the release is signed but not notarised, and the run says so in a
-warning: macOS refuses to open a downloaded copy until it is allowed by hand in System
-Settings. With them, a release whose app Apple did not notarise is never published.
+### When a release fails
 
-`pnpm dist` builds the same signed `.dmg` on this Mac, without publishing.
+- **Before it published**: fix what the run names, then run it again from Actions →
+  Release → Re-run jobs. A run that got as far as the draft fills the same draft again.
+- **"… is published already"** or **"… is not newer than the newest published release"**:
+  a release that is wrong is fixed by the next version, never by moving a tag or its files.
+- **"Not on main"**: the tag points at a commit `main` does not have. Push `main` and run
+  it again, or delete the tag (`git push origin :refs/tags/v…`) and tag a commit on `main`.
+- **Notarisation**: the build prints the notary's submission id.
+  `xcrun notarytool log <id> --apple-id … --team-id BBDY3ZEHGH` says what Apple refused.
+
+`pnpm release:check` checks the notes for the version `package.json` names. `pnpm dist`
+builds the same signed `.dmg` on this Mac, without notarising or publishing.
 
 ## Updates
 
