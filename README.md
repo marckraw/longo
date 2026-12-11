@@ -175,7 +175,8 @@ git push --follow-tags
 
 The Release workflow then checks the code, drives the real app through the QA tests
 on a Mac, builds it, signs it with the Developer ID certificate, has Apple notarise
-it, and publishes a GitHub release with the `.dmg` and the files the updater reads.
+it, checks that Apple did, and publishes a GitHub release with the `.dmg` and the files
+the updater reads.
 
 It needs these repository secrets:
 
@@ -185,10 +186,13 @@ It needs these repository secrets:
 | `MAC_CERTIFICATE_PASSWORD`    | The password that `.p12` was exported with                                      |
 | `APPLE_ID`                    | The Apple ID that owns the certificate                                          |
 | `APPLE_APP_SPECIFIC_PASSWORD` | An app-specific password for it, made at account.apple.com                      |
-| `APPLE_TEAM_ID`               | The team id shown in the certificate's name                                     |
 
-Without the last three the release is signed but not notarised: it runs on a Mac
-that already trusts it, and other Macs refuse it.
+The team id is written in the workflow itself. It is not a secret: it is in the
+certificate's name, and so in every copy of the app.
+
+Without the last two the release is signed but not notarised, and the run says so in a
+warning: macOS refuses to open a downloaded copy until it is allowed by hand in System
+Settings. With them, a release whose app Apple did not notarise is never published.
 
 `pnpm dist` builds the same signed `.dmg` on this Mac, without publishing.
 

@@ -78,7 +78,9 @@ jobs:
           # Apple's notary service signs in with an app-specific password.
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # The team the certificate belongs to. Not a secret: it is in the name of
+          # the certificate, and so in every copy of the app.
+          APPLE_TEAM_ID: BBDY3ZEHGH
         run: |
           if [ -z "$CSC_LINK" ]; then
             echo "The signing certificate is not set up. See 'Releasing' in the README." >&2
@@ -87,6 +89,25 @@ jobs:
           notarize=false
           if [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ]; then notarize=true; fi
           pnpm exec electron-builder --mac --publish always -c.mac.notarize=$notarize
+
+      # Looks at the app that was just built, before anyone can get it. A signed app
+      # that Apple has not notarised is one macOS refuses to open when it is downloaded,
+      # so once the release can ask for notarisation, nothing goes out without it.
+      - name: Check the app
+        env:
+          CAN_NOTARISE: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD != '' }}
+        run: |
+          app=dist/mac-arm64/longo.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = "dev.mrck.longo"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "${GITHUB_REF_NAME#v}"
+          if [ "$CAN_NOTARISE" != "true" ]; then
+            echo "::warning title=Not notarised::APPLE_ID and APPLE_APP_SPECIFIC_PASSWORD are not set, so this release is signed but not notarised. macOS refuses to open a downloaded copy until it is allowed by hand."
+            exit 0
+          fi
+          spctl --assess --type execute --verbose=2 "$app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"
+          grep -q "source=Notarized Developer ID" "$RUNNER_TEMP/spctl.txt"
+          xcrun stapler validate "$app"
 
       # Installed apps only see a release once it stops being a draft, so this is
       # the moment the update goes out.
