@@ -4,6 +4,7 @@
 
 import { FitAddon } from '@xterm/addon-fit';
 import { SerializeAddon } from '@xterm/addon-serialize';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import { STARTING_SIZE } from '@shared/ipc.ts';
@@ -46,10 +47,21 @@ interface Entry {
   screenCheck: ReturnType<typeof setTimeout> | null;
 }
 
+/** A link the pointer is on: where it goes, and where in the window the pointer met it. */
+export interface PointedLink {
+  address: string;
+  x: number;
+  y: number;
+}
+
 export interface TerminalHooks {
   write: (id: SessionId, data: string) => void;
   resize: (id: SessionId, cols: number, rows: number) => void;
   signal: (id: SessionId, signal: SessionSignal) => void;
+  /** The pointer is on a link in this session's terminal, or has left it */
+  pointAt: (id: SessionId, link: PointedLink | null) => void;
+  /** A link was clicked */
+  openLink: (address: string) => void;
 }
 
 const FONT = "'JetBrains Mono Variable', ui-monospace, monospace";
@@ -74,6 +86,13 @@ let hooks: TerminalHooks | null = null;
 
 export function connectTerminals(connected: TerminalHooks): void {
   hooks = connected;
+}
+
+/** A click on a link opens it. The main button only: the other one opens the menu. */
+function follow(event: MouseEvent, address: string): void {
+  if (event.button === 0) {
+    hooks?.openLink(address);
+  }
 }
 
 /** "notify;title;body" is what OSC 777 carries; the body is the part worth showing. */
@@ -120,6 +139,9 @@ function create(id: SessionId): Entry {
     theme: terminalTheme(appearance),
     // Option keeps typing letters such as ą and ę; it is not turned into a Meta key.
     macOptionIsMeta: false,
+    // A right-click opens the menu and leaves the selection alone. Left to itself
+    // xterm selects the word under the pointer, which on a link is a piece of its address.
+    rightClickSelectsWord: false,
   });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
@@ -158,6 +180,21 @@ function create(id: SessionId): Entry {
     hooks?.signal(id, { type: 'title', title });
   });
   terminal.onBell(() => hooks?.signal(id, { type: 'notification', message: '' }));
+  // Links. A web address in what is printed is one, and so are words a program
+  // has linked to an address (OSC 8), which can be any address at all: what a
+  // click may open is decided where it is opened, not here. Left to itself
+  // xterm asks "do you want to navigate?" and then opens a window of its own.
+  const pointAt = (event: MouseEvent, address: string): void => {
+    hooks?.pointAt(id, { address, x: event.clientX, y: event.clientY });
+  };
+  const pointAway = (): void => hooks?.pointAt(id, null);
+  terminal.options.linkHandler = {
+    activate: follow,
+    hover: pointAt,
+    leave: pointAway,
+    allowNonHttpProtocols: true,
+  };
+  terminal.loadAddon(new WebLinksAddon(follow, { hover: pointAt, leave: pointAway }));
   // OSC 9 is a notification, except "9;4", which reports progress and is not a question.
   terminal.parser.registerOscHandler(9, (payload) => {
     if (!payload.startsWith('4;')) {
@@ -314,6 +351,64 @@ export function fitTerminal(id: SessionId): void {
 
 export function focusTerminal(id: SessionId): void {
   entries.get(id)?.terminal.focus();
+}
+
+/**
+ * Has a session's terminal look again for a link at a place in the window. A
+ * link is only noticed when the pointer moves to another character, and a
+ * right-click can come without that: straight after a menu has closed, the
+ * pointer is where it was. So the terminal is shown the pointer one row away,
+ * and then back where it is.
+ */
+export function lookForLinkAt(id: SessionId, x: number, y: number): void {
+  const entry = entries.get(id);
+  const screen = entry?.element.querySelector('.xterm-screen');
+  if (!entry || !screen) {
+    return;
+  }
+  const box = screen.getBoundingClientRect();
+  const row = box.height / entry.terminal.rows;
+  const elsewhere = y - row > box.top ? y - row : y + row;
+  for (const clientY of [elsewhere, y]) {
+    screen.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY, bubbles: true }));
+  }
+}
+
+/** What is selected in a session's terminal, or '' if nothing is. */
+export function terminalSelection(id: SessionId): string {
+  return entries.get(id)?.terminal.getSelection() ?? '';
+}
+
+/** Pastes text into a session's terminal, the way Command V does. */
+export function pasteIntoTerminal(id: SessionId, text: string): void {
+  entries.get(id)?.terminal.paste(text);
+}
+
+/**
+ * Where in the window some text on a session's screen is: the middle of its
+ * last appearance, or null if it is not on screen. For QA runs, which have to
+ * point at a link and can only be told what it says.
+ */
+export function pointOfTerminalText(id: SessionId, text: string): { x: number; y: number } | null {
+  const entry = entries.get(id);
+  const screen = entry?.element.querySelector('.xterm-screen');
+  if (!entry || !screen) {
+    return null;
+  }
+  const { terminal } = entry;
+  const buffer = terminal.buffer.active;
+  const box = screen.getBoundingClientRect();
+  for (let row = terminal.rows - 1; row >= 0; row--) {
+    const line = buffer.getLine(buffer.viewportY + row)?.translateToString(true) ?? '';
+    const column = line.lastIndexOf(text);
+    if (column !== -1) {
+      return {
+        x: box.left + (column + text.length / 2) * (box.width / terminal.cols),
+        y: box.top + (row + 0.5) * (box.height / terminal.rows),
+      };
+    }
+  }
+  return null;
 }
 
 /** Throws away the terminals of sessions that have ended. */

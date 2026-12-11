@@ -7,6 +7,7 @@ declare global {
     qa?: {
       store: typeof useAppStore;
       readTerminalText: (id: SessionId) => string;
+      pointOfTerminalText: (id: SessionId, text: string) => { x: number; y: number } | null;
     };
   }
 }

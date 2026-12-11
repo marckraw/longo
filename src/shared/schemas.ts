@@ -4,6 +4,7 @@
 // derived from here.
 
 import { z } from 'zod';
+import { LINK_MAX } from './links.ts';
 import { SIDEBAR } from './sidebar.ts';
 
 export const sessionInfoSchema = z.object({
@@ -144,5 +145,20 @@ export const sessionIdOrNullSchema = z.string().nullable();
 export const sessionNameInputSchema = z.string().max(200).nullable();
 export const groupIdOrNullSchema = z.string().nullable();
 export const sessionIdsSchema = z.array(z.string());
+/** An address a terminal showed as a link. What may be opened is decided again where it is opened. */
+export const linkSchema = z.string().min(1).max(LINK_MAX);
+
+export const browserSchema = z.object({
+  name: z.string(),
+  path: z.string(),
+  isDefault: z.boolean(),
+});
+export const browsersSchema = z.array(browserSchema);
+
+/** What a QA run can see of the links the app opened: each address, and the browser chosen for it, if one was. */
+export const openedLinksSchema = z.array(
+  z.object({ address: z.string(), with: z.string().nullable() }),
+);
+
 export const flagSchema = z.boolean();
 export const textSchema = z.string();

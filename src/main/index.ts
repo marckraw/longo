@@ -10,6 +10,7 @@ import type { SessionId } from '@shared/types.ts';
 import { fitWindowBounds } from '@shared/window-bounds.ts';
 import type { Bounds } from '@shared/window-bounds.ts';
 import { createAttention } from './attention.ts';
+import { createLinks } from './links/links.ts';
 import { adoptOldData } from './data-folder.ts';
 import { openDatabase } from './db/client.ts';
 import { loadGroups, saveGroups } from './db/groups-repo.ts';
@@ -274,6 +275,7 @@ async function start(): Promise<void> {
     },
   };
 
+  const links = createLinks({ quiet: qaEnabled });
   const attention = createAttention({
     inFront: () => window?.isFocused() === true,
     wanted: () => settings.tellWhenNeeded,
@@ -328,6 +330,7 @@ async function start(): Promise<void> {
     announce,
     settings: settingsParts,
     attention,
+    links,
     restore: {
       take: () => {
         const taken = restored;
@@ -382,6 +385,18 @@ async function start(): Promise<void> {
   );
   window = opened;
   log.info('Window is created');
+
+  // The window is the app and nothing else: it never goes to another page, and
+  // never opens a second window. A link that asks for either goes to the browser.
+  opened.webContents.setWindowOpenHandler(({ url }) => {
+    links.open(url).catch((error: unknown) => log.warn('Could not open a link', error));
+    return { action: 'deny' };
+  });
+  opened.webContents.on('will-navigate', (event, url) => {
+    if (url !== opened.webContents.getURL()) {
+      event.preventDefault();
+    }
+  });
 
   let boundsTimer: NodeJS.Timeout | null = null;
   const keepBounds = (): void => {

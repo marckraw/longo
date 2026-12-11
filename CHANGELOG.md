@@ -2,6 +2,12 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.2.3
+
+- **Links open in your browser.** A web address in a terminal is a link, and so are words a program has linked to one. Click it and it opens in your default browser. Before, a click dimmed the window and opened nothing.
+- **See where a link goes.** Pointing at a link shows its address at the foot of the pane, because a program can show one text and link to another.
+- **Right-click in the terminal.** On a link: Open link, Open with, which lists the browsers on this Mac, and Copy link. Anywhere else: Copy and Paste.
+
 ## 0.2.2
 
 - **Not done while something is still running.** When Claude Code ends its turn with a command it started still going, such as a test run or a build, or with an agent of its own still at work, the row no longer says Done. It says "Running in the background", with a still ring of dashes in the working colour, until that ends. Closing such a session asks first.

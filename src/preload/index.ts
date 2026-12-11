@@ -12,6 +12,8 @@ import {
   appCommandSchema,
   appStateSchema,
   attentionSchema,
+  browsersSchema,
+  openedLinksSchema,
   deletedGroupSchema,
   groupSaveResultSchema,
   restoredSessionsSchema,
@@ -99,6 +101,15 @@ const api: AppApi = {
       ipcRenderer.send(channels.attentionReport, waiting);
     },
   },
+  links: {
+    open: (address) => tell(channels.linkOpen, address),
+    openWith: (address, browserPath) => tell(channels.linkOpenWith, address, browserPath),
+    browsers: () => ask(browsersSchema, channels.linkBrowsers),
+  },
+  clipboard: {
+    read: () => ask(textSchema, channels.clipboardRead),
+    write: (text) => tell(channels.clipboardWrite, text),
+  },
   settings: {
     set: (settings) => tell(channels.settingsSet, settings),
   },
@@ -109,6 +120,7 @@ const api: AppApi = {
     failSaves: (fail) => tell(channels.qaFailSaves, fail),
     attention: () => ask(attentionSchema, channels.qaAttention),
     clickNotification: (id) => tell(channels.qaClickNotification, id),
+    openedLinks: () => ask(openedLinksSchema, channels.qaOpenedLinks),
   },
 };
 

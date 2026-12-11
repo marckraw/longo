@@ -17,6 +17,7 @@ import type {
 import {
   deletedGroupSchema,
   flagSchema,
+  linkSchema,
   groupIdOrNullSchema,
   groupInputSchema,
   sessionIdOrNullSchema,
@@ -32,6 +33,7 @@ import {
 } from '@shared/schemas.ts';
 import type { DeletedGroup, GroupId, SessionId } from '@shared/types.ts';
 import type { GroupsStore } from './groups-store.ts';
+import type { Links } from './links/links.ts';
 import type { SessionManager } from './sessions/session-manager.ts';
 
 export interface IpcParts {
@@ -45,6 +47,7 @@ export interface IpcParts {
     shown: () => Attention;
     click: (id: SessionId) => void;
   };
+  links: Links;
   settings: {
     get: () => Settings;
     set: (settings: Settings) => Promise<void>;
@@ -204,6 +207,19 @@ export function registerIpc(parts: IpcParts): void {
       parts.attention.click(sessionIdSchema.parse(id));
     }
   });
+
+  ipcMain.handle(channels.linkOpen, (_event, address: unknown) =>
+    parts.links.open(linkSchema.parse(address)),
+  );
+  ipcMain.handle(channels.linkOpenWith, (_event, address: unknown, browserPath: unknown) =>
+    parts.links.openWith(linkSchema.parse(address), textSchema.parse(browserPath)),
+  );
+  ipcMain.handle(channels.linkBrowsers, () => parts.links.browsers());
+  ipcMain.handle(channels.clipboardRead, () => parts.links.copied());
+  ipcMain.handle(channels.clipboardWrite, (_event, text: unknown) =>
+    parts.links.copy(textSchema.parse(text)),
+  );
+  ipcMain.handle(channels.qaOpenedLinks, () => (parts.qa.enabled ? parts.links.opened() : []));
 
   ipcMain.handle(channels.qaFailSaves, (_event, fail: unknown) => {
     if (parts.qa.enabled) {

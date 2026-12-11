@@ -8,6 +8,13 @@ import type { SessionSignal, SessionStatus } from '@shared/session-state.ts';
 import { SIDEBAR } from '@shared/sidebar.ts';
 import type { Group, GroupId, SessionId, SessionInfo } from '@shared/types.ts';
 
+/** The link the pointer is on: whose terminal it is in, where it goes, and which corner says so. */
+export interface PointedAt {
+  sessionId: SessionId;
+  address: string;
+  side: 'left' | 'right';
+}
+
 export type OpenDialog =
   | { kind: 'new-group'; sessionIds: Array<SessionId> }
   | { kind: 'edit-group'; groupId: GroupId }
@@ -33,6 +40,8 @@ interface Store {
   sidebarOpen: boolean;
   /** The sidebar's width while its edge is being dragged, or null when it is not */
   sidebarDrag: number | null;
+  /** The link the pointer is on in a session's terminal, or null */
+  pointedLink: PointedAt | null;
   /** The clock the rows read, so "2 min" stays current */
   now: number;
   /** A session that was just asked for and should be selected once it exists */
@@ -52,6 +61,7 @@ interface Store {
    */
   pinStatus: (id: SessionId, status: SessionStatus) => void;
   tick: (now: number) => void;
+  pointAtLink: (link: PointedAt | null) => void;
   openDialog: (dialog: OpenDialog) => void;
   setRenaming: (id: SessionId | null) => void;
   toggleSidebar: () => void;
@@ -89,6 +99,7 @@ export const useAppStore = create<Store>((set, get) => ({
   renamingId: null,
   sidebarOpen: true,
   sidebarDrag: null,
+  pointedLink: null,
   now: Date.now(),
   pendingId: null,
   pinned: [],
@@ -165,6 +176,7 @@ export const useAppStore = create<Store>((set, get) => ({
   setRenaming: (renamingId) => set({ renamingId }),
   toggleSidebar: () => set({ sidebarOpen: !get().sidebarOpen }),
   setSidebarDrag: (sidebarDrag) => set({ sidebarDrag }),
+  pointAtLink: (pointedLink) => set({ pointedLink }),
   setDrag: (drag) => set({ drag }),
 }));
 

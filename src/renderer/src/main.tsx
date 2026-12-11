@@ -4,11 +4,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { toast } from 'sonner';
 import { waitingSessions } from '@shared/attention.ts';
+import { addressSide } from '@shared/links.ts';
 import { App } from './App.tsx';
 import { useAppStore } from './store/app-store.ts';
 import {
   connectTerminals,
   keepOnlyTerminals,
+  pointOfTerminalText,
   prepareTerminals,
   readTerminalText,
   restoreScreens,
@@ -58,6 +60,20 @@ async function start(): Promise<void> {
     write: (id, data) => window.api.sessions.write(id, data),
     resize: (id, cols, rows) => window.api.sessions.resize(id, { cols, rows }),
     signal: (id, signal) => store.getState().signal(id, signal),
+    pointAt: (id, link) => {
+      // Leaving a link in a terminal that is no longer the one pointed at changes nothing.
+      const pointed = store.getState().pointedLink;
+      if (link !== null) {
+        const pane = document.querySelector('[data-terminal-pane]')?.getBoundingClientRect();
+        const side = pane === undefined ? 'left' : addressSide(link, pane);
+        store.getState().pointAtLink({ sessionId: id, address: link.address, side });
+      } else if (pointed?.sessionId === id) {
+        store.getState().pointAtLink(null);
+      }
+    },
+    openLink: (address) => {
+      void window.api.links.open(address);
+    },
   });
 
   // What came back from before a restart has to be in hand before the sessions print anything.
@@ -106,7 +122,7 @@ async function start(): Promise<void> {
 
   if (window.api.qa) {
     // Lets an automated QA run put sessions into fixed states and read the terminal.
-    window.qa = { store, readTerminalText };
+    window.qa = { store, readTerminalText, pointOfTerminalText };
   }
 
   const root = document.querySelector('#root');

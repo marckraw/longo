@@ -3,12 +3,14 @@
 
 import type { z } from 'zod';
 import type { Waiting } from './attention.ts';
+import type { Browser } from './links.ts';
 import type {
   appCommandSchema,
   appStateSchema,
   attentionSchema,
   groupInputSchema,
   groupSaveResultSchema,
+  openedLinksSchema,
   restoredSessionsSchema,
   sessionScreenSchema,
   settingsSchema,
@@ -34,6 +36,7 @@ export type SessionScreen = z.infer<typeof sessionScreenSchema>;
 export type RestoredSessions = z.infer<typeof restoredSessionsSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
 export type Attention = z.infer<typeof attentionSchema>;
+export type OpenedLinks = z.infer<typeof openedLinksSchema>;
 
 export interface AppApi {
   /** True when the app was started for an automated QA run */
@@ -90,6 +93,18 @@ export interface AppApi {
     /** Says which sessions are waiting on you, for the Dock icon and for notifications */
     report: (waiting: Array<Waiting>) => void;
   };
+  links: {
+    /** Opens a web or mail address a terminal showed, in the default browser */
+    open: (address: string) => Promise<void>;
+    /** Opens it in one of the browsers `browsers` listed */
+    openWith: (address: string, browserPath: string) => Promise<void>;
+    /** The browsers on this Mac, the default first */
+    browsers: () => Promise<Array<Browser>>;
+  };
+  clipboard: {
+    read: () => Promise<string>;
+    write: (text: string) => Promise<void>;
+  };
   settings: {
     /** Changes the settings. It takes effect at once and is kept. */
     set: (settings: Settings) => Promise<void>;
@@ -106,6 +121,8 @@ export interface AppApi {
     attention: () => Promise<Attention>;
     /** Does what clicking a session's notification does */
     clickNotification: (id: SessionId) => Promise<void>;
+    /** The links the app has opened, which in a QA run it only notes down */
+    openedLinks: () => Promise<OpenedLinks>;
   };
 }
 
@@ -132,11 +149,17 @@ export const channels = {
   groupRemove: 'group:remove',
   groupRestore: 'group:restore',
   groupRetrySave: 'group:retry-save',
+  linkOpen: 'link:open',
+  linkOpenWith: 'link:open-with',
+  linkBrowsers: 'link:browsers',
+  clipboardRead: 'clipboard:read',
+  clipboardWrite: 'clipboard:write',
   settingsSet: 'settings:set',
   attentionReport: 'attention:report',
   qaAttention: 'qa:attention',
   qaClickNotification: 'qa:click-notification',
   qaFailSaves: 'qa:fail-saves',
+  qaOpenedLinks: 'qa:opened-links',
   updateInstall: 'update:install',
   command: 'app:command',
 } as const;

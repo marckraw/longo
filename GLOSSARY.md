@@ -87,6 +87,9 @@ The area of the window that shows one session's screen. The first draft shows a 
 **Pane bar**
 The strip above a pane that says which session it shows and that session's current folder.
 
+**Link**
+A web address in a session's screen, or words a program has linked to one. Pointing at it shows the address at the foot of the pane, and a click opens it in the default browser. Only web and mail addresses open.
+
 **Jump**
 The list that Command K opens, for going to a session by typing a few letters of its name, group, current folder or program. With nothing typed it lists the sessions that need you first, then the rest by how recently you were in them.
 

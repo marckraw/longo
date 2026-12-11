@@ -56,6 +56,11 @@ e2e            Playwright tests that start the real app.
   working, waiting for your answer, or with something still running after its turn.
 - **The window** opens where you left it and as large, unless that place is no longer on
   any screen.
+- **Links.** A web address in a terminal is a link, and so are words a program has linked
+  to one. Pointing at a link shows where it goes at the foot of the pane; a click opens it
+  in your default browser. Only web and mail addresses are ever opened. Right-clicking a
+  link offers Open link, Open with (the browsers on this Mac) and Copy link; anywhere
+  else in the terminal it offers Copy and Paste.
 - **The sidebar's width** is yours: drag its right edge, between 220 and 480 points.
   Double-click the edge to put it back to 304. The width is kept with the settings,
   and the terminal is told its new size once, when you let go.
