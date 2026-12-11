@@ -23,13 +23,6 @@ export interface LaunchOptions {
   appearance?: 'light' | 'dark';
   /** Reuse a data folder to check that something survives a restart */
   dataFolder?: string;
-  /**
-   * Start zsh without your own setup files. A run that closes the app while its
-   * shells are still starting would otherwise kill whatever those files run,
-   * half way: pyenv, for one, then leaves a lock that holds up every new shell
-   * on this Mac for a minute.
-   */
-  plainShell?: boolean;
   /** More of the environment the app, and so its shells, start with */
   env?: Record<string, string>;
 }
@@ -50,9 +43,11 @@ export async function launch(options: LaunchOptions = {}): Promise<RunningApp> {
       TERMINAL_APP_HIDDEN: '1',
       TERMINAL_APP_USER_DATA: dataFolder,
       TERMINAL_APP_APPEARANCE: options.appearance ?? 'dark',
-      ...(options.plainShell === true && {
-        ZDOTDIR: mkdtempSync(join(tmpdir(), 'terminal-app-qa-zsh-')),
-      }),
+      // zsh starts without your own setup files. A run closes the app while its
+      // shells are still starting, and would otherwise kill whatever those files
+      // run, half way: pyenv, for one, then leaves a lock that holds up every new
+      // shell on this Mac for a minute.
+      ZDOTDIR: mkdtempSync(join(tmpdir(), 'terminal-app-qa-zsh-')),
       ...options.env,
     },
   });
@@ -140,6 +135,7 @@ export async function pinStatus(
         titleAt: 0,
         asking: false,
         error: '',
+        workedAt: 0,
         ...more,
       });
     },

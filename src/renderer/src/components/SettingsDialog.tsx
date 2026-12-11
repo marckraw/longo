@@ -73,6 +73,23 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           </p>
         </section>
 
+        <section className="flex flex-col gap-1.5" aria-labelledby="settings-while-away">
+          <h3 id="settings-while-away" className="text-xs font-medium text-ink-muted">
+            While you are away
+          </h3>
+          <ul className="flex flex-col rounded-lg border border-line bg-surface-terminal p-1">
+            <SettingRow
+              name="Tell me when an agent needs me"
+              does="macOS shows a notification when an agent asks you something or fails while you are in another app."
+              on={settings.tellWhenNeeded}
+              onChange={(tellWhenNeeded) => change({ tellWhenNeeded })}
+            />
+          </ul>
+          <p className="text-xs font-medium text-ink-faint">
+            The number on the Dock icon stays either way.
+          </p>
+        </section>
+
         <div className="flex justify-end">
           <Button type="button" autoFocus onClick={onClose} className="h-9 rounded-md px-4">
             Done

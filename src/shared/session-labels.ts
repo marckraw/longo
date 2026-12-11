@@ -68,6 +68,10 @@ export function sessionDetail(
       return status.message === '' ? 'Waiting for your answer' : status.message;
     case 'done':
     case 'idle':
+      // An agent the app started again after a restart has resumed, not finished, until its next turn.
+      if (info.resumed && status.workedAt === 0) {
+        return `Resumed in ${folder}`;
+      }
       // An agent that has not printed anything yet has only just started.
       return status.lastOutputAt === 0 ? `Ready in ${folder}` : `Done ${duration(elapsed)} ago`;
   }

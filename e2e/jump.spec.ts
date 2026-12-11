@@ -47,7 +47,7 @@ test.describe('jump to a session', () => {
   let ids: Array<string>;
 
   test.beforeEach(async () => {
-    running = await launch({ plainShell: true });
+    running = await launch();
     page = running.page;
     ids = await arrange(page);
   });
@@ -171,7 +171,7 @@ test.describe('jump to a session', () => {
 });
 
 test('jump in light mode', async () => {
-  const { app, page } = await launch({ appearance: 'light', plainShell: true });
+  const { app, page } = await launch({ appearance: 'light' });
   try {
     await arrange(page);
     await openFromSidebar(page);

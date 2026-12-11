@@ -2,9 +2,11 @@
 // implements it, the window calls it as `window.api`.
 
 import type { z } from 'zod';
+import type { Waiting } from './attention.ts';
 import type {
   appCommandSchema,
   appStateSchema,
+  attentionSchema,
   groupInputSchema,
   groupSaveResultSchema,
   restoredSessionsSchema,
@@ -31,6 +33,7 @@ export const STARTING_SIZE: TerminalSize = { cols: 100, rows: 30 };
 export type SessionScreen = z.infer<typeof sessionScreenSchema>;
 export type RestoredSessions = z.infer<typeof restoredSessionsSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
+export type Attention = z.infer<typeof attentionSchema>;
 
 export interface AppApi {
   /** True when the app was started for an automated QA run */
@@ -40,8 +43,16 @@ export interface AppApi {
     onChange: (listener: (state: AppState) => void) => Unsubscribe;
   };
   sessions: {
-    /** Starts a session. `size` is the pane's size, so the shell starts at the right width. */
-    create: (groupId: GroupId | null, size: TerminalSize | null) => Promise<SessionInfo>;
+    /**
+     * Starts a session. `size` is the pane's size, so the shell starts at the
+     * right width. It starts in the folder of the session `besideId`, the one
+     * you are in, or in the home folder with none.
+     */
+    create: (
+      groupId: GroupId | null,
+      size: TerminalSize | null,
+      besideId: SessionId | null,
+    ) => Promise<SessionInfo>;
     close: (id: SessionId) => Promise<void>;
     closeMany: (ids: Array<SessionId>) => Promise<void>;
     move: (id: SessionId, groupId: GroupId | null) => Promise<void>;
@@ -75,6 +86,10 @@ export interface AppApi {
   commands: {
     onCommand: (listener: (command: AppCommand) => void) => Unsubscribe;
   };
+  attention: {
+    /** Says which sessions are waiting on you, for the Dock icon and for notifications */
+    report: (waiting: Array<Waiting>) => void;
+  };
   settings: {
     /** Changes the settings. It takes effect at once and is kept. */
     set: (settings: Settings) => Promise<void>;
@@ -87,6 +102,10 @@ export interface AppApi {
   qaTools: {
     /** Makes every save of the groups fail, or work again */
     failSaves: (fail: boolean) => Promise<void>;
+    /** What the app has told macOS: the number on the Dock icon, and the notifications shown */
+    attention: () => Promise<Attention>;
+    /** Does what clicking a session's notification does */
+    clickNotification: (id: SessionId) => Promise<void>;
   };
 }
 
@@ -114,6 +133,9 @@ export const channels = {
   groupRestore: 'group:restore',
   groupRetrySave: 'group:retry-save',
   settingsSet: 'settings:set',
+  attentionReport: 'attention:report',
+  qaAttention: 'qa:attention',
+  qaClickNotification: 'qa:click-notification',
   qaFailSaves: 'qa:fail-saves',
   updateInstall: 'update:install',
   command: 'app:command',

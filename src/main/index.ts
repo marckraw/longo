@@ -1,12 +1,15 @@
 import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron';
 import { channels } from '@shared/ipc.ts';
 import type { AppCommand, RestoredSessions, SessionScreen, Settings } from '@shared/ipc.ts';
 import { sessionScreensSchema } from '@shared/schemas.ts';
 import { restorePlan, resumeCommand } from '@shared/session-restore.ts';
 import type { SessionId } from '@shared/types.ts';
+import { fitWindowBounds } from '@shared/window-bounds.ts';
+import type { Bounds } from '@shared/window-bounds.ts';
+import { createAttention } from './attention.ts';
 import { openDatabase } from './db/client.ts';
 import { loadGroups, saveGroups } from './db/groups-repo.ts';
 import {
@@ -17,7 +20,12 @@ import {
   saveSelectedSession,
   saveSession,
 } from './db/sessions-repo.ts';
-import { loadSettings, saveSettings } from './db/settings-repo.ts';
+import {
+  loadSettings,
+  loadWindowBounds,
+  saveSettings,
+  saveWindowBounds,
+} from './db/settings-repo.ts';
 import { createGroupsStore } from './groups-store.ts';
 import { currentState, registerIpc } from './ipc.ts';
 import { log } from './logger.ts';
@@ -94,13 +102,25 @@ function isFolder(path: string): boolean {
   }
 }
 
-/** `mayClose` says whether the window can go yet; if not, `onClose` is told it was asked to. */
-function createWindow(mayClose: () => boolean, onClose: () => void): BrowserWindow {
+const USUAL_SIZE = { width: 1440, height: 900 };
+const SMALLEST_SIZE = { width: 760, height: 480 };
+/** How long the window has to stay put before its place is written down. */
+const BOUNDS_SETTLE_MS = 500;
+
+/**
+ * `at` is where to open it, or null for the usual size wherever the system puts it.
+ * `mayClose` says whether the window can go yet; if not, `onClose` is told it was asked to.
+ */
+function createWindow(
+  at: Bounds | null,
+  mayClose: () => boolean,
+  onClose: () => void,
+): BrowserWindow {
   const created = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 760,
-    minHeight: 480,
+    ...USUAL_SIZE,
+    ...at,
+    minWidth: SMALLEST_SIZE.width,
+    minHeight: SMALLEST_SIZE.height,
     show: false,
     // The traffic lights sit inside the sidebar, where the designs leave room for them.
     titleBarStyle: 'hiddenInset',
@@ -238,6 +258,24 @@ async function start(): Promise<void> {
     },
   };
 
+  const attention = createAttention({
+    inFront: () => window?.isFocused() === true,
+    wanted: () => settings.tellWhenNeeded,
+    goTo: (id) => {
+      if (window && !window.isDestroyed()) {
+        if (window.isMinimized()) {
+          window.restore();
+        }
+        if (!hidden) {
+          window.show();
+          window.focus();
+        }
+      }
+      send(channels.command, { type: 'show-session', id } satisfies AppCommand);
+    },
+    quiet: qaEnabled,
+  });
+
   // Bring back the sessions that were open when the app last ran.
   const saved = await loadSavedSessions(database.db);
   const plan = restorePlan(
@@ -273,6 +311,7 @@ async function start(): Promise<void> {
     groups,
     announce,
     settings: settingsParts,
+    attention,
     restore: {
       take: () => {
         const taken = restored;
@@ -314,14 +353,37 @@ async function start(): Promise<void> {
   }
   if (sessions.list().length === 0) {
     // The app opens with one session, so there is always a terminal to type in.
-    sessions.create(null, null);
+    sessions.create(null, null, null);
   }
   log.info(`Sessions are running: ${sessions.list().length}, of which restored: ${plan.length}`);
-  window = createWindow(
+  // The window opens where it was left. A QA run always gets the usual one, so its pictures match.
+  const savedBounds = qaEnabled ? null : await loadWindowBounds(database.db);
+  const screens = screen.getAllDisplays().map((display) => display.workArea);
+  const opened = createWindow(
+    fitWindowBounds(savedBounds, screens, SMALLEST_SIZE),
     () => readyToQuit,
     () => app.quit(),
   );
+  window = opened;
   log.info('Window is created');
+
+  let boundsTimer: NodeJS.Timeout | null = null;
+  const keepBounds = (): void => {
+    if (boundsTimer) {
+      clearTimeout(boundsTimer);
+    }
+    boundsTimer = setTimeout(() => {
+      // Full screen and zoomed are not places to come back to; the place before them is.
+      if (ending || opened.isDestroyed()) {
+        return;
+      }
+      saveWindowBounds(database.db, opened.getNormalBounds()).catch((error: unknown) =>
+        log.warn('Could not save where the window is', error),
+      );
+    }, BOUNDS_SETTLE_MS);
+  };
+  opened.on('resize', keepBounds);
+  opened.on('move', keepBounds);
 
   app.on('before-quit', (event) => {
     if (readyToQuit) {

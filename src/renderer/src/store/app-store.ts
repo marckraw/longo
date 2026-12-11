@@ -12,6 +12,7 @@ export type OpenDialog =
   | { kind: 'new-group'; sessionIds: Array<SessionId> }
   | { kind: 'edit-group'; groupId: GroupId }
   | { kind: 'close-all'; groupId: GroupId }
+  | { kind: 'close-session'; sessionId: SessionId }
   | { kind: 'settings' }
   | { kind: 'jump' }
   | null;
@@ -80,7 +81,7 @@ export const useAppStore = create<Store>((set, get) => ({
   saveFailed: false,
   home: '',
   // Until the main process says what they are.
-  settings: { resumeAgents: true, sidebarWidth: SIDEBAR.usual },
+  settings: { resumeAgents: true, tellWhenNeeded: true, sidebarWidth: SIDEBAR.usual },
   selectedId: null,
   seenAt: {},
   statuses: {},

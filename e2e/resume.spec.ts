@@ -56,7 +56,7 @@ test('an agent that was running is resumed after a restart, unless Settings says
   };
 
   // An agent starts a conversation, and the app notices it.
-  const first = await launch({ plainShell: true, env });
+  const first = await launch({ env });
   const id = await selectedSessionId(first.page);
   await expect.poll(() => terminalText(first.page, id)).not.toBe('');
   await first.page.locator('[data-terminal-host]').click();
@@ -70,7 +70,7 @@ test('an agent that was running is resumed after a restart, unless Settings says
   await first.app.close();
 
   // After a restart the agent is back with the same conversation, on a clean screen.
-  const second = await launch({ dataFolder: first.dataFolder, plainShell: true, env });
+  const second = await launch({ dataFolder: first.dataFolder, env });
   try {
     const { app, page } = second;
     await expect(page.locator('[data-session-row]')).toHaveCount(1);
@@ -82,6 +82,8 @@ test('an agent that was running is resumed after a restart, unless Settings says
     expect(shown).not.toContain('started conversation');
     await expect.poll(() => runsAgent(page, id), { timeout: 15_000 }).toBe(true);
     await expect(row(page, id)).toContainText('Fake task');
+    // It has resumed, not finished anything: the row says so until its next turn.
+    await expect(row(page, id)).toContainText('Resumed in ~');
     await shot(page, 'agent-resumed');
 
     // Settings: on unless you turn it off, and a change is kept at once.
@@ -100,7 +102,7 @@ test('an agent that was running is resumed after a restart, unless Settings says
   }
 
   // With it off, the session comes back as a shell, under what its screen showed.
-  const third = await launch({ dataFolder: first.dataFolder, plainShell: true, env });
+  const third = await launch({ dataFolder: first.dataFolder, env });
   try {
     const { app, page } = third;
     await expect.poll(() => terminalText(page, id)).toContain(NOTICE);
@@ -128,7 +130,7 @@ test('an agent that was running is resumed after a restart, unless Settings says
   }
 
   // Back on, but no agent was running when the app quit: there is nothing to resume.
-  const fourth = await launch({ dataFolder: first.dataFolder, plainShell: true, env });
+  const fourth = await launch({ dataFolder: first.dataFolder, env });
   try {
     const { app, page } = fourth;
     await expect.poll(() => terminalText(page, id)).toContain(NOTICE);
@@ -147,7 +149,7 @@ test('an agent that was running is resumed after a restart, unless Settings says
 });
 
 test('settings in light mode', async () => {
-  const { app, page } = await launch({ appearance: 'light', plainShell: true });
+  const { app, page } = await launch({ appearance: 'light' });
   try {
     const { resume } = await openSettings(app, page);
     await expect(resume).toBeChecked();

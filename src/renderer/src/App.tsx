@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { AppCommand } from '@shared/ipc.ts';
 import { CloseAllDialog } from '@/components/CloseAllDialog.tsx';
+import { CloseSessionDialog } from '@/components/CloseSessionDialog.tsx';
 import { GroupDialog } from '@/components/GroupDialog.tsx';
 import { JumpDialog } from '@/components/JumpDialog.tsx';
 import { SettingsDialog } from '@/components/SettingsDialog.tsx';
@@ -8,7 +9,7 @@ import { SidebarEdge } from '@/components/SidebarEdge.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
 import { TerminalPane } from '@/components/TerminalPane.tsx';
 import { Toaster } from '@/components/ui/sonner';
-import { closeSession, newSession } from '@/lib/actions.ts';
+import { askToCloseSession, jumpTo, newSession } from '@/lib/actions.ts';
 import { orderedSessions, useAppStore } from '@/store/app-store.ts';
 import { focusTerminal } from '@/terminal/terminal-registry.ts';
 
@@ -37,8 +38,14 @@ function runCommand(command: AppCommand): void {
       return;
     case 'close-session':
       if (state.selectedId) {
-        void closeSession(state.selectedId);
+        void askToCloseSession(state.selectedId);
       }
+      return;
+    case 'show-session':
+      // A notification was clicked: go to its session, whatever was open.
+      state.openDialog(null);
+      void jumpTo(command.id);
+      focusTerminal(command.id);
       return;
     case 'select-session': {
       const session = orderedSessions(state.sessions, state.groups)[command.index];
@@ -75,6 +82,10 @@ function Dialogs() {
   }
   if (dialog.kind === 'jump') {
     return <JumpDialog onClose={close} />;
+  }
+  if (dialog.kind === 'close-session') {
+    const session = sessions.find((candidate) => candidate.id === dialog.sessionId);
+    return session ? <CloseSessionDialog session={session} onClose={close} /> : null;
   }
   const group = groups.find((candidate) => candidate.id === dialog.groupId);
   if (!group) {

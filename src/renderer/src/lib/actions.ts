@@ -8,15 +8,18 @@ import type { Group, GroupId, SessionId } from '@shared/types.ts';
 import { useAppStore } from '@/store/app-store.ts';
 import { currentPaneSize } from '@/terminal/terminal-registry.ts';
 
+/** Starts a session, in the folder of the one you are in. */
 export async function newSession(groupId: GroupId | null): Promise<void> {
-  const session = await window.api.sessions.create(groupId, currentPaneSize());
-  useAppStore.getState().select(session.id);
+  const { selectedId, select } = useAppStore.getState();
+  const session = await window.api.sessions.create(groupId, currentPaneSize(), selectedId);
+  select(session.id);
 }
 
 /** Starts a session and gives it a name, as Jump does when nothing matches what was typed. */
 export async function startNamedSession(name: string): Promise<void> {
-  const session = await window.api.sessions.create(null, currentPaneSize());
-  useAppStore.getState().select(session.id);
+  const { selectedId, select } = useAppStore.getState();
+  const session = await window.api.sessions.create(null, currentPaneSize(), selectedId);
+  select(session.id);
   await window.api.sessions.rename(session.id, name);
 }
 
@@ -36,6 +39,22 @@ export async function jumpTo(id: SessionId): Promise<void> {
 
 export async function closeSession(id: SessionId): Promise<void> {
   await window.api.sessions.close(id);
+}
+
+/**
+ * Closes a session the way you ask for it: at once, unless its agent is in the
+ * middle of a turn, working or waiting for your answer. Then it asks first.
+ */
+export async function askToCloseSession(id: SessionId): Promise<void> {
+  const state = useAppStore.getState();
+  const status = state.statuses[id];
+  const midTurn =
+    status?.agent === true && (status.state === 'working' || status.state === 'needs-you');
+  if (midTurn) {
+    state.openDialog({ kind: 'close-session', sessionId: id });
+    return;
+  }
+  await closeSession(id);
 }
 
 export async function moveSession(id: SessionId, groupId: GroupId | null): Promise<void> {

@@ -19,6 +19,7 @@ const shell: SessionInfo = {
   foreground: 'zsh',
   cwd: '/Users/me/Downloads',
   createdAt: 0,
+  resumed: false,
 };
 const agent = (extra: Partial<SessionStatus>): SessionStatus => ({
   ...initialStatus(0),
@@ -85,6 +86,19 @@ describe('sessionDetail', () => {
     expect(sessionDetail(info, agent({ state: 'done', lastOutputAt: 0 }), 0, home)).toBe(
       'Ready in ~/Downloads',
     );
+  });
+
+  it('says an agent the app started again has resumed, until its next turn', () => {
+    const resumed = { ...shell, foreground: 'claude', resumed: true };
+    const waiting = agent({ state: 'done', since: 0, lastOutputAt: 5 });
+    expect(sessionDetail(resumed, waiting, 18_000, home)).toBe('Resumed in ~/Downloads');
+    // Once it has worked, it is an agent like any other.
+    expect(sessionDetail(resumed, { ...waiting, workedAt: 20_000 }, 60_000, home)).toBe(
+      'Done 1 min ago',
+    );
+    expect(
+      sessionDetail(resumed, agent({ state: 'working', since: 0, workedAt: 1 }), 120_000, home),
+    ).toBe('Working, 2 min');
   });
 
   it('shows what the agent is asking, or says it is waiting', () => {

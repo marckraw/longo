@@ -4,7 +4,13 @@ import { openDatabase } from './client.ts';
 import type { OpenDatabase } from './client.ts';
 import { settings } from './schema.ts';
 import { saveSelectedSession } from './sessions-repo.ts';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings-repo.ts';
+import {
+  DEFAULT_SETTINGS,
+  loadSettings,
+  loadWindowBounds,
+  saveSettings,
+  saveWindowBounds,
+} from './settings-repo.ts';
 
 const migrations = resolve(import.meta.dirname, '../../../drizzle');
 
@@ -45,8 +51,26 @@ describe('settings in the database', () => {
   });
 
   it('is not disturbed by the other things the app remembers', async () => {
-    await saveSettings(open.db, { resumeAgents: false, sidebarWidth: 260 });
+    const chosen = { resumeAgents: false, tellWhenNeeded: false, sidebarWidth: 260 };
+    await saveSettings(open.db, chosen);
     await saveSelectedSession(open.db, 'a');
-    expect(await loadSettings(open.db)).toEqual({ resumeAgents: false, sidebarWidth: 260 });
+    await saveWindowBounds(open.db, { x: 1, y: 2, width: 900, height: 600 });
+    expect(await loadSettings(open.db)).toEqual(chosen);
+  });
+
+  it('tells you when an agent needs you until you say not to', async () => {
+    expect(DEFAULT_SETTINGS.tellWhenNeeded).toBe(true);
+    await saveSettings(open.db, { ...DEFAULT_SETTINGS, tellWhenNeeded: false });
+    expect((await loadSettings(open.db)).tellWhenNeeded).toBe(false);
+  });
+
+  it('keeps where the window was, and makes nothing of what it cannot read', async () => {
+    expect(await loadWindowBounds(open.db)).toBeNull();
+    await saveWindowBounds(open.db, { x: 120, y: 80, width: 1500, height: 950 });
+    expect(await loadWindowBounds(open.db)).toEqual({ x: 120, y: 80, width: 1500, height: 950 });
+    await open.db.update(settings).set({ value: '{"x": "left"}' });
+    expect(await loadWindowBounds(open.db)).toBeNull();
+    await open.db.update(settings).set({ value: 'not json' });
+    expect(await loadWindowBounds(open.db)).toBeNull();
   });
 });

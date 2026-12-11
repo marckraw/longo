@@ -33,6 +33,8 @@ export interface SessionStatus {
   asking: boolean;
   /** The error the last turn on screen ended with, or '' */
   error: string;
+  /** When the agent last started working, or 0 if it has not worked since it started */
+  workedAt: number;
 }
 
 export type SessionSignal =
@@ -79,6 +81,7 @@ export function initialStatus(now: number): SessionStatus {
     titleAt: 0,
     asking: false,
     error: '',
+    workedAt: 0,
   };
 }
 
@@ -127,7 +130,8 @@ function enter(
   if (status.state === state) {
     return status.message === message ? status : { ...status, message };
   }
-  return { ...status, state, since: now, message };
+  const workedAt = state === 'working' ? now : status.workedAt;
+  return { ...status, state, since: now, message, workedAt };
 }
 
 /** The state of an agent that is waiting, from what its screen shows. */
@@ -148,7 +152,7 @@ function onForeground(status: SessionStatus, foreground: string, now: number): S
     return status;
   }
   if (!agent) {
-    const left = { ...status, agent, topic: '', titleSays: null };
+    const left = { ...status, agent, topic: '', titleSays: null, workedAt: 0 };
     // An agent clears its title when it exits. One that went with its spinner
     // still standing was killed or crashed in the middle of a turn.
     return status.titleSays === 'working'

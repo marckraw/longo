@@ -31,7 +31,7 @@ async function terminal(page: Page): Promise<{ width: number; right: number }> {
 }
 
 test('the sidebar is as wide as you drag it, within its limits, and stays that way', async () => {
-  const first = await launch({ plainShell: true });
+  const first = await launch();
   const { page } = first;
   await seed(page);
   expect(await width(page)).toBe(304);
@@ -82,7 +82,7 @@ test('the sidebar is as wide as you drag it, within its limits, and stays that w
   await first.app.close();
 
   // And so does a restart.
-  const second = await launch({ dataFolder: first.dataFolder, plainShell: true });
+  const second = await launch({ dataFolder: first.dataFolder });
   try {
     await expect.poll(() => width(second.page)).toBe(320);
   } finally {

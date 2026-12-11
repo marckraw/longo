@@ -11,6 +11,7 @@ import type { AppApi, Unsubscribe } from '@shared/ipc.ts';
 import {
   appCommandSchema,
   appStateSchema,
+  attentionSchema,
   deletedGroupSchema,
   groupSaveResultSchema,
   restoredSessionsSchema,
@@ -53,7 +54,8 @@ const api: AppApi = {
       }),
   },
   sessions: {
-    create: (groupId, size) => ask(sessionInfoSchema, channels.sessionCreate, groupId, size),
+    create: (groupId, size, besideId) =>
+      ask(sessionInfoSchema, channels.sessionCreate, groupId, size, besideId),
     close: (id) => tell(channels.sessionClose, id),
     closeMany: (ids) => tell(channels.sessionCloseMany, ids),
     move: (id, groupId) => tell(channels.sessionMove, id, groupId),
@@ -92,6 +94,11 @@ const api: AppApi = {
         listener(appCommandSchema.parse(command));
       }),
   },
+  attention: {
+    report: (waiting) => {
+      ipcRenderer.send(channels.attentionReport, waiting);
+    },
+  },
   settings: {
     set: (settings) => tell(channels.settingsSet, settings),
   },
@@ -100,6 +107,8 @@ const api: AppApi = {
   },
   qaTools: {
     failSaves: (fail) => tell(channels.qaFailSaves, fail),
+    attention: () => ask(attentionSchema, channels.qaAttention),
+    clickNotification: (id) => tell(channels.qaClickNotification, id),
   },
 };
 

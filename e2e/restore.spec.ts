@@ -33,7 +33,7 @@ test('sessions come back after a restart', async () => {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'terminal-app-restore-')));
 
   // Two sessions. The first is given a name, a group, a folder and something on its screen.
-  const first = await launch({ plainShell: true });
+  const first = await launch();
   const worked = await selectedSessionId(first.page);
   await shellReady(first.page, worked);
   await run(first.page, `cd ${folder}`);
@@ -64,7 +64,7 @@ test('sessions come back after a restart', async () => {
   await first.app.close();
 
   // Both are back: the same rows in the same order, the same one on screen.
-  const second = await launch({ dataFolder: first.dataFolder, plainShell: true });
+  const second = await launch({ dataFolder: first.dataFolder });
   try {
     const { page } = second;
     await expect(page.locator('[data-session-row]')).toHaveCount(2);
@@ -99,7 +99,7 @@ test('sessions come back after a restart', async () => {
   }
 
   // A second restart. A session nobody typed into keeps the screen it had, with one notice.
-  const third = await launch({ dataFolder: first.dataFolder, plainShell: true });
+  const third = await launch({ dataFolder: first.dataFolder });
   try {
     const { page } = third;
     await expect(page.locator('[data-session-row]')).toHaveCount(2);
@@ -116,7 +116,7 @@ test('sessions come back after a restart', async () => {
     await third.app.close();
   }
 
-  const fourth = await launch({ dataFolder: first.dataFolder, plainShell: true });
+  const fourth = await launch({ dataFolder: first.dataFolder });
   try {
     await expect(fourth.page.locator('[data-session-row]')).toHaveCount(1);
     expect(await sessionIds(fourth.page)).toEqual([worked]);
@@ -127,7 +127,7 @@ test('sessions come back after a restart', async () => {
 
 test('a session whose folder has gone comes back in the home folder', async () => {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'terminal-app-restore-')));
-  const first = await launch({ plainShell: true });
+  const first = await launch();
   const id = await selectedSessionId(first.page);
   await shellReady(first.page, id);
   await run(first.page, `cd ${folder}`);
@@ -135,7 +135,7 @@ test('a session whose folder has gone comes back in the home folder', async () =
   await first.app.close();
   rmdirSync(folder);
 
-  const second = await launch({ dataFolder: first.dataFolder, plainShell: true });
+  const second = await launch({ dataFolder: first.dataFolder });
   try {
     await expect(second.page.locator('[data-session-row]')).toHaveCount(1);
     await expect(row(second.page, id)).toContainText('Idle in ~');

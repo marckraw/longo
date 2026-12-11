@@ -3,6 +3,7 @@ import '@xterm/xterm/css/xterm.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { toast } from 'sonner';
+import { waitingSessions } from '@shared/attention.ts';
 import { App } from './App.tsx';
 import { useAppStore } from './store/app-store.ts';
 import {
@@ -71,6 +72,17 @@ async function start(): Promise<void> {
     }
   });
   window.api.sessions.onScreensWanted(() => terminalScreens('all'));
+
+  // The main process is told which sessions are waiting on you, each time that changes.
+  let reported = '[]';
+  store.subscribe((state) => {
+    const waiting = waitingSessions(state.sessions, state.groups, state.statuses);
+    const said = JSON.stringify(waiting);
+    if (said !== reported) {
+      reported = said;
+      window.api.attention.report(waiting);
+    }
+  });
   window.setInterval(() => {
     const screens = terminalScreens('changed');
     if (screens.length > 0) {

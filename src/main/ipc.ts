@@ -4,8 +4,10 @@
 import { homedir } from 'node:os';
 import { ipcMain } from 'electron';
 import { channels } from '@shared/ipc.ts';
+import type { Waiting } from '@shared/attention.ts';
 import type {
   AppState,
+  Attention,
   GroupInput,
   GroupSaveResult,
   RestoredSessions,
@@ -19,6 +21,7 @@ import {
   groupInputSchema,
   sessionIdOrNullSchema,
   sessionIdSchema,
+  waitingListSchema,
   sessionNameInputSchema,
   sessionIdsSchema,
   sessionScreensSchema,
@@ -37,6 +40,11 @@ export interface IpcParts {
   /** Tells the window the state changed */
   announce: () => void;
   qa: { enabled: boolean; setFailSaves: (fail: boolean) => void };
+  attention: {
+    report: (waiting: Array<Waiting>) => void;
+    shown: () => Attention;
+    click: (id: SessionId) => void;
+  };
   settings: {
     get: () => Settings;
     set: (settings: Settings) => Promise<void>;
@@ -104,11 +112,14 @@ export function registerIpc(parts: IpcParts): void {
     return currentState(parts);
   });
 
-  ipcMain.handle(channels.sessionCreate, (_event, groupId: unknown, size: unknown) =>
-    sessions.create(
-      knownGroup(groupIdOrNullSchema.parse(groupId)),
-      terminalSizeOrNullSchema.parse(size),
-    ),
+  ipcMain.handle(
+    channels.sessionCreate,
+    (_event, groupId: unknown, size: unknown, besideId: unknown) =>
+      sessions.create(
+        knownGroup(groupIdOrNullSchema.parse(groupId)),
+        terminalSizeOrNullSchema.parse(size),
+        sessionIdOrNullSchema.parse(besideId ?? null),
+      ),
   );
   ipcMain.handle(channels.sessionClose, (_event, id: unknown) => {
     sessions.close(sessionIdSchema.parse(id));
@@ -183,6 +194,16 @@ export function registerIpc(parts: IpcParts): void {
   });
 
   ipcMain.handle(channels.updateInstall, () => parts.updates.install());
+
+  ipcMain.on(channels.attentionReport, (_event, waiting: unknown) => {
+    parts.attention.report(waitingListSchema.parse(waiting));
+  });
+  ipcMain.handle(channels.qaAttention, () => parts.attention.shown());
+  ipcMain.handle(channels.qaClickNotification, (_event, id: unknown) => {
+    if (parts.qa.enabled) {
+      parts.attention.click(sessionIdSchema.parse(id));
+    }
+  });
 
   ipcMain.handle(channels.qaFailSaves, (_event, fail: unknown) => {
     if (parts.qa.enabled) {

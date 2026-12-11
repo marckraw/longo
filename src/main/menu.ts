@@ -54,6 +54,7 @@ export function installMenu(
         },
         { type: 'separator' },
         {
+          id: 'close-session',
           label: 'Close Session',
           accelerator: 'Command+W',
           click: () => send({ type: 'close-session' }),

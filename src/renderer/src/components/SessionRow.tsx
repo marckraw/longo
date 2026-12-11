@@ -21,7 +21,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { closeSession, moveSession, renameSession } from '@/lib/actions.ts';
+import { askToCloseSession, moveSession, renameSession } from '@/lib/actions.ts';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store/app-store.ts';
 import { focusTerminal } from '@/terminal/terminal-registry.ts';
@@ -216,7 +216,7 @@ export function SessionRow({ session, index }: SessionRowProps) {
           </ContextMenuSubContent>
         </ContextMenuSub>
         <ContextMenuSeparator />
-        <ContextMenuItem onClick={() => void closeSession(session.id)}>
+        <ContextMenuItem onClick={() => void askToCloseSession(session.id)}>
           Close session
           <ContextMenuShortcut className="font-keys">⌘W</ContextMenuShortcut>
         </ContextMenuItem>

@@ -19,6 +19,8 @@ export const sessionInfoSchema = z.object({
   /** The session's current folder */
   cwd: z.string(),
   createdAt: z.number(),
+  /** True while the session holds an agent the app started again after a restart */
+  resumed: z.boolean(),
 });
 
 export const groupSchema = z.object({
@@ -39,6 +41,8 @@ export const deletedGroupSchema = z.object({
 export const settingsSchema = z.object({
   /** After a restart, start again the agents that were running, with their conversations */
   resumeAgents: z.boolean(),
+  /** Show a notification when an agent needs you or fails while you are in another app */
+  tellWhenNeeded: z.boolean(),
   /** The sidebar's width, in points */
   sidebarWidth: z.number().int().min(SIDEBAR.narrowest).max(SIDEBAR.widest),
 });
@@ -83,6 +87,8 @@ export const appCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('close-session') }),
   z.object({ type: z.literal('open-settings') }),
   z.object({ type: z.literal('jump') }),
+  /** Go to one session, as clicking its notification does */
+  z.object({ type: z.literal('show-session'), id: z.string() }),
   z.object({ type: z.literal('select-session'), index: z.number().int() }),
 ]);
 
@@ -103,6 +109,26 @@ export const restoredSessionsSchema = z.object({
   /** The session that was on screen, or null */
   selectedId: z.string().nullable(),
   screens: z.array(sessionScreenSchema.extend({ savedAt: z.number() })),
+});
+
+/** A session that is waiting on you, as the window reports it for the Dock and for notifications. */
+export const waitingSchema = z.object({
+  id: z.string(),
+  name: z.string().max(200),
+  group: z.string().max(200).nullable(),
+  says: z.string().max(2000),
+  why: z.enum(['needs-you', 'failed']),
+});
+export const waitingListSchema = z.array(waitingSchema);
+
+/** What a QA run can see of what the app told macOS. */
+export const attentionSchema = z.object({
+  /** The number on the Dock icon; 0 is none */
+  badge: z.number().int(),
+  /** The notifications shown so far, oldest first */
+  shown: z.array(
+    z.object({ id: z.string(), title: z.string(), subtitle: z.string(), body: z.string() }),
+  ),
 });
 
 export const terminalSizeOrNullSchema = terminalSizeSchema.nullable();

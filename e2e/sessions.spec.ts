@@ -1,0 +1,87 @@
+// Starting a session and closing one: where a new one starts, and when closing asks first.
+
+import { mkdtempSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test } from '@playwright/test';
+import type { ElectronApplication, Page } from '@playwright/test';
+import { launch, pinStatus, selectedSessionId, sessionIds, shot, terminalText } from './app.ts';
+
+const rows = (page: Page) => page.locator('[data-session-row]');
+const row = (page: Page, id: string) => page.locator(`[data-session-row="${id}"]`);
+
+async function run(page: Page, command: string): Promise<void> {
+  await page.locator('[data-terminal-host]').click();
+  await page.keyboard.type(command);
+  await page.keyboard.press('Enter');
+}
+
+/** Command W, by way of the menu it lives in. */
+async function pressCommandW(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ Menu }) => {
+    Menu.getApplicationMenu()?.getMenuItemById('close-session')?.click();
+  });
+}
+
+test('a new session starts in the folder of the one you are in', async () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'terminal-app-folder-')));
+  const { app, page } = await launch();
+  try {
+    const first = await selectedSessionId(page);
+    await expect.poll(() => terminalText(page, first)).not.toBe('');
+    await run(page, `cd ${folder}`);
+    await expect(row(page, first)).toContainText(`Idle in ${folder}`);
+
+    await page.getByRole('button', { name: 'New session' }).click();
+    await expect(rows(page)).toHaveCount(2);
+    const second = await selectedSessionId(page);
+    expect(second).not.toBe(first);
+    await expect(row(page, second)).toContainText(`Idle in ${folder}`);
+    await expect.poll(() => terminalText(page, second)).not.toBe('');
+    await run(page, 'echo "here: $(pwd)"');
+    await expect.poll(() => terminalText(page, second)).toContain(`here: ${folder}\n`);
+  } finally {
+    await app.close();
+  }
+});
+
+test('closing asks first when the agent is in the middle of a turn', async () => {
+  const { app, page } = await launch();
+  try {
+    await page.getByRole('button', { name: 'New session' }).click();
+    await expect(rows(page)).toHaveCount(2);
+    const [working, plain] = await sessionIds(page);
+    if (!working || !plain) {
+      throw new Error('Expected two sessions');
+    }
+    await pinStatus(page, working, 'working', { topic: 'Graph view' });
+    await row(page, working).click();
+
+    // Command W on a session whose agent is working asks, and Cancel leaves it be.
+    await pressCommandW(app);
+    const question = page.getByRole('alertdialog');
+    await expect(question).toContainText('Close Graph view?');
+    await expect(question).toContainText('Its agent is still working.');
+    await expect(question).toHaveCSS('opacity', '1');
+    await shot(page, 'close-session-dialog');
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect(question).toBeHidden();
+    await expect(rows(page)).toHaveCount(2);
+
+    // So does the row's own menu, with the words for an agent that is waiting on you.
+    await pinStatus(page, working, 'needs-you', { topic: 'Graph view' });
+    await row(page, working).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Close session' }).click();
+    await expect(question).toContainText('Its agent is waiting for your answer.');
+    await question.getByRole('button', { name: 'Close session' }).click();
+    await expect(rows(page)).toHaveCount(1);
+
+    // A session with nothing in the middle of a turn closes at once.
+    expect(await selectedSessionId(page)).toBe(plain);
+    await pressCommandW(app);
+    await expect(rows(page)).toHaveCount(0);
+    await expect(page.getByText('No sessions are open.')).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});

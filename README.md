@@ -45,6 +45,12 @@ e2e            Playwright tests that start the real app.
 - **Sessions** live in the main process. Each has one shell. Quitting ends the shells,
   not the sessions: they come back when the app next starts. See "Restoring sessions".
 - **Groups** and the open sessions are saved in `terminal-app.db` in the app's data folder.
+- **A new session** starts in the folder of the session you are in. The first one after
+  the app starts, with none to follow, starts in the home folder.
+- **Closing a session** asks first only when its agent is in the middle of a turn:
+  working, or waiting for your answer.
+- **The window** opens where you left it and as large, unless that place is no longer on
+  any screen.
 - **The sidebar's width** is yours: drag its right edge, between 220 and 480 points.
   Double-click the edge to put it back to 304. The width is kept with the settings,
   and the terminal is told its new size once, when you let go.
@@ -56,8 +62,9 @@ e2e            Playwright tests that start the real app.
 
 ## QA
 
-`pnpm qa` starts the built app with a throwaway data folder and a window kept off
-screen, then creates sessions and groups the way a person would. Because a real agent
+`pnpm qa` starts the built app with a throwaway data folder, a window kept off screen
+and a plain shell setup of its own, so it neither depends on nor disturbs yours. It then
+creates sessions and groups the way a person would. Because a real agent
 cannot be made to "need you" on command, a run pins sessions into fixed states to
 photograph them. The screenshots are meant to be laid over the designs.
 
@@ -84,6 +91,19 @@ what Claude Code really sent (`session-state.recordings.ts`) and read screens it
 really drew (`session-screen.screens.ts`), and the QA run drives a stand-in agent
 (`e2e/fixtures/fake-agent.sh`) through a real shell in the real app. Both are tied to
 how Claude Code behaves today, so a change there shows up as a failing test.
+
+## When you are in another app
+
+The Dock icon carries the number of sessions that want you: an agent asking something,
+or a turn that failed. When one starts to want you while the app is not in front, macOS
+shows a notification with the session's name, its group, and what its row says. Clicking
+it brings the window forward on that session. The notification is taken back when the
+session no longer wants you. Notifications can be switched off in Settings; the number on
+the Dock stays.
+
+The window works out which sessions are waiting (`src/shared/attention.ts`) and the main
+process decides what to show (`src/main/attention.ts`). A QA run shows nothing on the Mac
+it runs on: the app keeps what it would have shown, and the run reads that.
 
 ## Jump to a session
 
@@ -180,6 +200,7 @@ sessions themselves come back. An update you ignore is installed the next time y
 - Jump does not find groups, or what is on a session's screen.
 - Resuming any agent but Claude Code, or with the options it was started with.
 - Settings holds one setting. The terminal's font size is not one yet.
-- The window's size and position are not remembered.
+- A notification when an agent simply finishes. Only needing you and failing send one.
+- Closing a shell that is running something, such as a dev server, does not ask first.
 - The terminal's 16 colours are a first pass, not designed.
 - An app icon. The build uses Electron's default one.

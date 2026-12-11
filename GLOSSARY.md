@@ -110,6 +110,8 @@ A session is in exactly one state at a time.
 
 Needs you is the only state that gives its row a background, and its detail line says what the agent is asking.
 
+An agent the app started again after a restart says "Resumed" and where, until its next turn.
+
 Failed says what went wrong in its detail line. It ends when the agent starts its next turn. If the agent itself is gone, its row is a shell session's again but keeps the cross until you type in it.
 
 ## Under the hood

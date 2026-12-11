@@ -1,6 +1,7 @@
 // Runs the shells. One session is one shell process with its terminal.
 
 import { randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import { spawn } from 'node-pty';
@@ -28,6 +29,8 @@ interface LiveSession {
    * was asked to resume it takes a moment to start.
    */
   resumingUntil: number;
+  /** True once an agent has been seen in the foreground */
+  agentSeen: boolean;
   pty: IPty;
   /** The foreground program found on the last check, shown only once it has stayed */
   lastSeenForeground: string;
@@ -49,8 +52,16 @@ export interface SessionEvents {
 
 export interface SessionManager {
   list: () => Array<SessionInfo>;
-  /** Starts a shell. Without a size it starts at the starting size and is resized once it is shown. */
-  create: (groupId: GroupId | null, size: TerminalSize | null) => SessionInfo;
+  /**
+   * Starts a shell. Without a size it starts at the starting size and is resized
+   * once it is shown. It starts in the folder of the session `besideId`, or in
+   * the home folder if there is none or its folder has gone.
+   */
+  create: (
+    groupId: GroupId | null,
+    size: TerminalSize | null,
+    besideId: SessionId | null,
+  ) => SessionInfo;
   /**
    * Brings back a session from before a restart: the same session, with a new
    * shell. `run` is typed into that shell once it is ready, to resume its agent.
@@ -99,6 +110,14 @@ const READY_WAIT_MS = 8000;
 const RESUME_GRACE_MS = 20_000;
 /** The one agent whose conversations can be told and resumed, for now. */
 const RESUMABLE_AGENT = 'claude';
+
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
 
 /** The environment a session's shell starts with. */
 function shellEnvironment() {
@@ -185,7 +204,11 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     const waited = setTimeout(type, READY_WAIT_MS);
   };
 
-  const start = (record: RestorableSession, size: TerminalSize | null): LiveSession => {
+  const start = (
+    record: RestorableSession,
+    size: TerminalSize | null,
+    resumed: boolean,
+  ): LiveSession => {
     // A login shell, so the session has the same PATH and setup as any other terminal.
     const pty = spawn(shell, ['-l'], {
       name: 'xterm-256color',
@@ -197,9 +220,10 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     const shellName = basename(shell);
     const { conversation, ...kept } = record;
     const session: LiveSession = {
-      info: { ...kept, shellName, foreground: shellName },
+      info: { ...kept, shellName, foreground: shellName, resumed },
       conversation,
       resumingUntil: 0,
+      agentSeen: false,
       pty,
       lastSeenForeground: shellName,
       pending: '',
@@ -264,8 +288,11 @@ export function createSessionManager(events: SessionEvents): SessionManager {
           : found.conversation;
       const moved = cwd !== session.info.cwd;
       const turned = conversation !== session.conversation;
-      if (foreground !== session.info.foreground || moved) {
-        session.info = { ...session.info, foreground, cwd };
+      session.agentSeen ||= found.agent;
+      // A resumed agent that has gone, or never came, is not what this session holds any more.
+      const resumed = session.info.resumed && (found.agent || (!session.agentSeen && starting));
+      if (foreground !== session.info.foreground || moved || resumed !== session.info.resumed) {
+        session.info = { ...session.info, foreground, cwd, resumed };
         changed = true;
       }
       session.conversation = conversation;
@@ -286,21 +313,24 @@ export function createSessionManager(events: SessionEvents): SessionManager {
   return {
     list: () => [...sessions.values()].map((session) => session.info),
 
-    create: (groupId, size) =>
-      start(
+    create: (groupId, size, besideId) => {
+      const beside = besideId === null ? undefined : sessions.get(besideId)?.info.cwd;
+      return start(
         {
           id: randomUUID(),
           groupId,
           givenName: null,
-          cwd: homedir(),
+          cwd: beside !== undefined && isFolder(beside) ? beside : homedir(),
           createdAt: Date.now(),
           conversation: null,
         },
         size,
-      ).info,
+        false,
+      ).info;
+    },
 
     restore: (record, size, run) => {
-      const session = start(record, size);
+      const session = start(record, size, run !== null);
       if (run !== null) {
         session.resumingUntil = Date.now() + RESUME_GRACE_MS;
         typeWhenReady(session, run);
