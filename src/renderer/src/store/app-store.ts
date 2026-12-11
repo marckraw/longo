@@ -100,9 +100,20 @@ export const useAppStore = create<Store>((set, get) => ({
     const nextStatuses: Record<SessionId, SessionStatus> = {};
     for (const session of state.sessions) {
       const status = statuses[session.id] ?? initialStatus(now);
-      nextStatuses[session.id] = pinned.includes(session.id)
-        ? status
-        : reduceStatus(status, { type: 'foreground', foreground: session.foreground }, now);
+      if (pinned.includes(session.id)) {
+        nextStatuses[session.id] = status;
+        continue;
+      }
+      const running = reduceStatus(
+        status,
+        { type: 'foreground', foreground: session.foreground },
+        now,
+      );
+      nextStatuses[session.id] = reduceStatus(
+        running,
+        { type: 'record', says: session.agentSays },
+        now,
+      );
     }
     const ordered = orderedSessions(state.sessions, state.groups);
     const arrived = pendingId !== null && ordered.some((session) => session.id === pendingId);

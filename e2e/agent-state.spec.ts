@@ -2,6 +2,8 @@
 // that talks to the terminal the way Claude Code was recorded doing, so every
 // state here is reached through a real shell and a real terminal, not set by hand.
 
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -16,7 +18,7 @@ async function status(page: Page, id: string): Promise<{ state: string; agent: b
   }, id);
 }
 
-type AgentMode = 'prompt' | 'notify' | 'fail' | 'die';
+type AgentMode = 'prompt' | 'notify' | 'fail' | 'die' | 'leave';
 
 async function startAgent(page: Page, mode: AgentMode): Promise<string> {
   const id = await selectedSessionId(page);
@@ -115,6 +117,42 @@ test('an agent killed in the middle of a turn leaves a failed row, until you typ
 
     await page.keyboard.press('Enter');
     await expect.poll(() => status(page, id)).toEqual({ state: 'idle', agent: false });
+  } finally {
+    await app.close();
+  }
+});
+
+test('a turn that ends with a command still running is in the background, not done', async () => {
+  // The stand-in says so the way Claude Code does, in a record of its own in a throwaway folder.
+  const env = { CLAUDE_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'longo-qa-claude-')) };
+  const { app, page } = await launch({ env });
+  try {
+    const id = await startAgent(page, 'leave');
+    const row = page.locator(`[data-session-row="${id}"]`);
+
+    await expect.poll(() => status(page, id)).toEqual({ state: 'working', agent: true });
+    await expect
+      .poll(() => status(page, id), { timeout: 15_000 })
+      .toMatchObject({ state: 'background' });
+    await expect(row).toContainText('Running in the background');
+    await expect(row.getByLabel('In the background')).toBeVisible();
+    await shot(page, 'agent-in-the-background');
+
+    // Closing it asks first: the command would be stopped with the session.
+    await app.evaluate(({ Menu }) => {
+      Menu.getApplicationMenu()?.getMenuItemById('close-session')?.click();
+    });
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('something it started is still running');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+
+    // The command ends, the agent reports, and only then is the row done.
+    await page.locator('[data-terminal-host]').click();
+    await page.keyboard.press('1');
+    await expect.poll(() => status(page, id)).toMatchObject({ state: 'working' });
+    await expect.poll(() => status(page, id), { timeout: 10_000 }).toMatchObject({ state: 'done' });
+    await expect(row).toContainText('Done');
   } finally {
     await app.close();
   }

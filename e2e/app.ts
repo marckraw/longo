@@ -136,6 +136,7 @@ export async function pinStatus(
         asking: false,
         error: '',
         workedAt: 0,
+        record: null,
         ...more,
       });
     },

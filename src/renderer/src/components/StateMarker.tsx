@@ -1,4 +1,4 @@
-import { Check, ChevronRight, X } from 'lucide-react';
+import { Check, ChevronRight, CircleDashed, X } from 'lucide-react';
 import type { SessionState } from '@shared/session-state.ts';
 
 /**
@@ -37,6 +37,11 @@ function marker(state: SessionState, agent: boolean) {
           role="img"
           aria-label="Needs you"
         />
+      );
+    case 'background':
+      // The working colour, but a ring that stands still: the turn is over.
+      return (
+        <CircleDashed className="size-3.5 text-state-working" aria-label="In the background" />
       );
     case 'done':
     case 'idle':

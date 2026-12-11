@@ -15,6 +15,7 @@ function info(id: string, more: Partial<SessionInfo> = {}): SessionInfo {
     cwd: '/Users/me',
     createdAt: 0,
     resumed: false,
+    agentSays: null,
     ...more,
   };
 }

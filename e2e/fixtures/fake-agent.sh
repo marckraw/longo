@@ -7,6 +7,9 @@
 #   fake-agent.sh notify   asks with a notification only
 #   fake-agent.sh fail     ends its turn with an error, as a refused request does
 #   fake-agent.sh die      is killed in the middle of a turn
+#   fake-agent.sh leave    ends its turn with a command still running, and says so
+#                          in the record Claude Code keeps of each running copy.
+#                          Needs CLAUDE_CONFIG_DIR, to keep that record in.
 #
 # Each time it waits, one keypress moves it on.
 
@@ -40,6 +43,26 @@ work() {
 # Like any full-screen program, do not echo what arrives on the keyboard channel.
 stty -echo
 trap 'stty echo' EXIT
+
+# Claude Code keeps a record of each running copy, and says in it what it is doing.
+if [ "$1" = leave ]; then
+  # It writes where CLAUDE_CONFIG_DIR says and nowhere else, so a run can never
+  # leave a file among the records of the real Claude Code.
+  if [ -z "$CLAUDE_CONFIG_DIR" ]; then
+    echo 'fake-agent.sh leave needs CLAUDE_CONFIG_DIR to point at a throwaway folder' >&2
+    exit 1
+  fi
+  records="$CLAUDE_CONFIG_DIR/sessions"
+  mkdir -p "$records"
+  record() {
+    printf '{"pid":%d,"sessionId":"0f0f0f0f-aaaa-4bbb-8ccc-121212121212","kind":"interactive","status":"%s"}\n' \
+      $$ "$1" >"$records/$$.json"
+  }
+  trap 'rm -f "$records/$$.json"; stty echo' EXIT
+
+  record busy
+fi
+
 # Ask to be told when the terminal gains or loses focus, as Claude Code does.
 printf '\033[?1004h'
 echo 'Fake agent is working…'
@@ -52,6 +75,23 @@ rest() {
   rule=$(printf '─%.0s' {1..60})
   printf '\n%s\n\n%s\n❯ \n%s\n  fake-agent\n' "$1" "$rule" "$rule"
 }
+
+if [ "$1" = leave ]; then
+  record shell
+  title '✳ Fake task'
+  rest '⏺ The tests are running in the background.'
+  wait_for_key
+  # The command has ended, and the agent takes a turn to report on it.
+  record busy
+  echo 'The tests passed.'
+  work 2
+  record idle
+  title '✳ Fake task'
+  rest '⏺ All 14 tests pass.'
+  wait_for_key
+  title ''
+  exit 0
+fi
 
 if [ "$1" = die ]; then
   # No goodbye: the spinner is still in the title when the process is gone.

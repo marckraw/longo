@@ -52,8 +52,8 @@ e2e            Playwright tests that start the real app.
 - **Groups** and the open sessions are saved in `longo.db` in the app's data folder.
 - **A new session** starts in the folder of the session you are in. The first one after
   the app starts, with none to follow, starts in the home folder.
-- **Closing a session** asks first only when its agent is in the middle of a turn:
-  working, or waiting for your answer.
+- **Closing a session** asks first only when its agent is in the middle of something:
+  working, waiting for your answer, or with something still running after its turn.
 - **The window** opens where you left it and as large, unless that place is no longer on
   any screen.
 - **The sidebar's width** is yours: drag its right edge, between 220 and 480 points.
@@ -75,8 +75,9 @@ photograph them. The screenshots are meant to be laid over the designs.
 
 ## How a session's state is worked out
 
-The row of a session running an agent says working, needs you or done. The app
-works that out from what the agent sends to the terminal, in `src/shared/session-state.ts`:
+The row of a session running an agent says working, needs you, in the background or
+done. The app works that out from what the agent sends to the terminal, in
+`src/shared/session-state.ts`:
 
 - **Working or not** comes from the terminal title. Claude Code puts a spinner there
   while it works and `✳` while it waits. Its output is not a sign of work: it redraws
@@ -86,7 +87,15 @@ works that out from what the agent sends to the terminal, in `src/shared/session
 - **Failed** is a turn whose last line in the transcript is an "API Error", or an
   agent that ended with its spinner still up: one that exits properly clears its
   title first.
-- **Done** is waiting with no question open and no error.
+- **In the background** is a turn that is over while something the agent started is
+  still running: a command, or an agent of its own. The terminal cannot see that, so it
+  is read from the record Claude Code keeps of each running copy
+  (`~/.claude/sessions/<pid>.json`), every second and a half. Its `status` is `shell`
+  while a command runs on after the turn, and stays `busy` while an agent does. A turn
+  that has just ended goes on saying working until the record is read again, so a row
+  never says done and then takes it back; `busy` that lasts three seconds past the end
+  of the turn is believed.
+- **Done** is waiting with no question open, no error, and nothing left running.
 
 An agent that puts nothing in the title is judged by its output: printing means
 working, 2.5 seconds of silence means done.

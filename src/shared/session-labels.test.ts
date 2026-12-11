@@ -20,6 +20,7 @@ const shell: SessionInfo = {
   cwd: '/Users/me/Downloads',
   createdAt: 0,
   resumed: false,
+  agentSays: null,
 };
 const agent = (extra: Partial<SessionStatus>): SessionStatus => ({
   ...initialStatus(0),
@@ -85,6 +86,16 @@ describe('sessionDetail', () => {
     );
     expect(sessionDetail(info, agent({ state: 'done', lastOutputAt: 0 }), 0, home)).toBe(
       'Ready in ~/Downloads',
+    );
+  });
+
+  it('does not call a turn done while a command it started is still running', () => {
+    const info = { ...shell, foreground: 'claude' };
+    const running = agent({ state: 'background', since: 0, record: 'left-running' });
+    expect(sessionDetail(info, running, 40_000, home)).toBe('Running in the background, 40 s');
+    // One the app started again that then left a command running has worked since.
+    expect(sessionDetail({ ...info, resumed: true }, running, 40_000, home)).toBe(
+      'Running in the background, 40 s',
     );
   });
 

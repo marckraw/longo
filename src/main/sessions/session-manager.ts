@@ -12,7 +12,7 @@ import { tidySessionName } from '@shared/session-labels.ts';
 import type { RestorableSession } from '@shared/session-restore.ts';
 import type { GroupId, SessionId, SessionInfo } from '@shared/types.ts';
 import { log } from '../logger.ts';
-import { readConversation } from './claude-conversations.ts';
+import { readRunningCopy } from './claude-conversations.ts';
 import {
   foregroundProcessOf,
   readProcessTable,
@@ -220,7 +220,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     const shellName = basename(shell);
     const { conversation, ...kept } = record;
     const session: LiveSession = {
-      info: { ...kept, shellName, foreground: shellName, resumed },
+      info: { ...kept, shellName, foreground: shellName, resumed, agentSays: null },
       conversation,
       resumingUntil: 0,
       agentSeen: false,
@@ -252,13 +252,14 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     const live = [...sessions.values()];
     const pids = live.map((session) => session.pty.pid);
     const [table, folders] = await Promise.all([readProcessTable(), readWorkingFolders(pids)]);
-    // What each session's agent is working on, read from the agent's own records.
+    // What each session's agent is working on, and what it says it is doing,
+    // read from the agent's own records.
     const conversations = await Promise.all(
       live.map(async (session) => {
         const running = foregroundProcessOf(session.pty.pid, table);
         return running?.name.toLocaleLowerCase() === RESUMABLE_AGENT
-          ? { agent: true, conversation: await readConversation(running.pid) }
-          : { agent: false, conversation: null };
+          ? { agent: true, ...(await readRunningCopy(running.pid)) }
+          : { agent: false, conversation: null, activity: null };
       }),
     );
     if (closing) {
@@ -278,7 +279,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       );
       session.lastSeenForeground = seenNow;
       const cwd = folders.get(session.pty.pid) ?? session.info.cwd;
-      const found = conversations[index] ?? { agent: false, conversation: null };
+      const found = conversations[index] ?? { agent: false, conversation: null, activity: null };
       // An agent that was asked to resume keeps its conversation while it starts,
       // and one whose records cannot be read keeps the one it was resumed with.
       const starting = !found.agent && Date.now() < session.resumingUntil;
@@ -291,8 +292,16 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       session.agentSeen ||= found.agent;
       // A resumed agent that has gone, or never came, is not what this session holds any more.
       const resumed = session.info.resumed && (found.agent || (!session.agentSeen && starting));
-      if (foreground !== session.info.foreground || moved || resumed !== session.info.resumed) {
-        session.info = { ...session.info, foreground, cwd, resumed };
+      // A record that could not be read this once, or says something new, changes
+      // nothing: the agent is still there, and was doing what it last said.
+      const agentSays = found.agent ? (found.activity ?? session.info.agentSays) : null;
+      if (
+        foreground !== session.info.foreground ||
+        moved ||
+        resumed !== session.info.resumed ||
+        agentSays !== session.info.agentSays
+      ) {
+        session.info = { ...session.info, foreground, cwd, resumed, agentSays };
         changed = true;
       }
       session.conversation = conversation;

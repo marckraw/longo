@@ -100,17 +100,20 @@ What a session has printed and is printing: the terminal content inside a pane.
 
 A session is in exactly one state at a time.
 
-| State     | Means                                                                 | Marker  |
-| --------- | --------------------------------------------------------------------- | ------- |
-| Idle      | A shell session sitting at its prompt, or running an ordinary command | Chevron |
-| Working   | The agent is thinking, writing or running tools                       | Arc     |
-| Needs you | The agent has stopped and is waiting for an answer or a permission    | Dot     |
-| Done      | The agent finished its turn and is not waiting for anything           | Tick    |
-| Failed    | The agent's turn ended in an error, or the agent died mid-turn        | Cross   |
+| State             | Means                                                                  | Marker         |
+| ----------------- | ---------------------------------------------------------------------- | -------------- |
+| Idle              | A shell session sitting at its prompt, or running an ordinary command  | Chevron        |
+| Working           | The agent is thinking, writing or running tools                        | Arc            |
+| Needs you         | The agent has stopped and is waiting for an answer or a permission     | Dot            |
+| In the background | The agent finished its turn, but something it started is still running | Ring of dashes |
+| Done              | The agent finished its turn, wants nothing, and left nothing running   | Tick           |
+| Failed            | The agent's turn ended in an error, or the agent died mid-turn         | Cross          |
 
 Needs you is the only state that gives its row a background, and its detail line says what the agent is asking.
 
 An agent the app started again after a restart says "Resumed" and where, until its next turn.
+
+In the background shares the working colour, because something is still going on, but its ring stands still and its detail line says "Running in the background" and for how long. It does not need you: it sends no notification and is not counted on the Dock. A question or an error comes before it. What was left running is a command, or an agent the agent started. Only Claude Code says so; other agents go straight to Done.
 
 Failed says what went wrong in its detail line. It ends when the agent starts its next turn. If the agent itself is gone, its row is a shell session's again but keeps the cross until you type in it.
 

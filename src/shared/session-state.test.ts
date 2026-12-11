@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activityFromTitle,
+  hasLeftSomethingRunning,
   initialStatus,
   isAgentProgram,
   reduceStatus,
@@ -281,6 +282,156 @@ describe('reduceStatus, with an agent that says what it is doing in the title', 
       [3000, { type: 'foreground', foreground: 'claude' }],
     ]);
     expect(noticedAsking.state).toBe('needs-you');
+  });
+});
+
+const says = (activity: 'busy' | 'idle' | 'left-running' | null): SessionSignal => ({
+  type: 'record',
+  says: activity,
+});
+
+describe('reduceStatus, with an agent whose own record says what it is doing', () => {
+  const nothingOnScreen: SessionSignal = { type: 'screen', asking: false, error: '' };
+  const promptOnScreen: SessionSignal = { type: 'screen', asking: true, error: '' };
+  const errorOnScreen: SessionSignal = { type: 'screen', asking: false, error: 'API Error' };
+  // A turn as Claude Code runs it: the record says busy while the spinner is up.
+  const turnOver: Array<[number, SessionSignal]> = [
+    agentStarted,
+    [2000, { type: 'title', title: '◐ Fix the build' }],
+    [2500, says('busy')],
+    [3000, { type: 'title', title: '✳ Fix the build' }],
+  ];
+  const leftRunning = run([...turnOver, [3050, says('left-running')], [3100, nothingOnScreen]]);
+
+  it('is in the background, not done, when the turn ends with a command still running', () => {
+    expect(leftRunning).toMatchObject({ state: 'background', since: 3100 });
+  });
+
+  it('goes on saying working, not done, until the record is read again after the turn', () => {
+    // The record is read every second and a half, so at first it is only out of date.
+    const justOver = run([...turnOver, [3100, nothingOnScreen]]);
+    expect(justOver.state).toBe('working');
+    expect(run([[4400, says('idle')]], justOver)).toMatchObject({ state: 'done', since: 4400 });
+    expect(run([[4400, says('left-running')]], justOver).state).toBe('background');
+  });
+
+  it('settles on the next tick when the record was read before the screen had its say', () => {
+    const early = run([...turnOver, [3050, nothingOnScreen], [3300, says('idle')]]);
+    expect(early.state).toBe('working');
+    expect(run([[4000, { type: 'tick' }]], early).state).toBe('done');
+  });
+
+  it('is in the background when the record goes on saying busy, as with an agent it started', () => {
+    const justOver = run([...turnOver, [3100, nothingOnScreen]]);
+    expect(run([[5000, { type: 'tick' }]], justOver).state).toBe('working');
+    const lasting = run([[6000, { type: 'tick' }]], justOver);
+    expect(lasting).toMatchObject({ state: 'background', since: 6000 });
+    expect(run([[90_000, says('idle')]], lasting)).toMatchObject({ state: 'done', since: 90_000 });
+  });
+
+  it('moves from done to in the background when the record says so later', () => {
+    const done = run([...turnOver, [3100, nothingOnScreen], [4400, says('idle')]]);
+    expect(done.state).toBe('done');
+    expect(run([[9000, says('left-running')]], done)).toMatchObject({
+      state: 'background',
+      since: 9000,
+    });
+    // Busy alone, with the title still at rest, is believed after three seconds of it.
+    const busyAgain = run([[9000, says('busy')]], done);
+    expect(busyAgain.state).toBe('background');
+  });
+
+  it('is done once what was left running has ended', () => {
+    expect(run([[60_000, says('idle')]], leftRunning)).toMatchObject({
+      state: 'done',
+      since: 60_000,
+    });
+  });
+
+  it('is working again when the agent takes a turn to report, and done after it', () => {
+    const reporting = run(
+      [
+        [60_000, { type: 'title', title: '◐ Fix the build' }],
+        [60_500, says('busy')],
+      ],
+      leftRunning,
+    );
+    expect(reporting.state).toBe('working');
+    const reported = run(
+      [
+        [65_000, { type: 'title', title: '✳ Fix the build' }],
+        [65_100, nothingOnScreen],
+        [66_200, says('idle')],
+      ],
+      reporting,
+    );
+    expect(reported.state).toBe('done');
+  });
+
+  it('says nothing while the agent is working, asking or failed', () => {
+    const working = run([agentStarted, [2000, { type: 'title', title: '◐ Fix the build' }]]);
+    expect(run([[2500, says('left-running')]], working).state).toBe('working');
+
+    const asking = run([...turnOver, [3100, promptOnScreen]]);
+    expect(run([[3200, says('left-running')]], asking).state).toBe('needs-you');
+    expect(run([[9000, { type: 'tick' }]], asking).state).toBe('needs-you');
+
+    const failed = run([...turnOver, [3100, errorOnScreen]]);
+    expect(run([[3200, says('left-running')]], failed).state).toBe('failed');
+  });
+
+  it('does not hold back a question or an error while the record is out of date', () => {
+    expect(run([...turnOver, [3100, promptOnScreen]]).state).toBe('needs-you');
+    expect(run([...turnOver, [3100, errorOnScreen]]).state).toBe('failed');
+  });
+
+  it('puts a question before something left running', () => {
+    expect(run([[5000, promptOnScreen]], leftRunning).state).toBe('needs-you');
+    const asked = run(
+      [[5000, { type: 'notification', message: 'Needs your permission' }]],
+      leftRunning,
+    );
+    expect(asked.state).toBe('needs-you');
+    // Answered with the command still running, it is in the background again.
+    expect(run([[6000, { type: 'input' }]], asked).state).toBe('background');
+  });
+
+  it('knows a failed turn can have left a command running, so closing it can ask', () => {
+    const failed = run([...turnOver, [3050, says('left-running')], [3100, errorOnScreen]]);
+    expect(failed.state).toBe('failed');
+    expect(hasLeftSomethingRunning(failed)).toBe(true);
+    expect(hasLeftSomethingRunning(run([...turnOver, [3100, errorOnScreen]]))).toBe(false);
+  });
+
+  it('forgets the record when the agent is gone', () => {
+    const gone = run(
+      [
+        [9000, { type: 'title', title: '' }],
+        [9100, { type: 'foreground', foreground: 'zsh' }],
+      ],
+      leftRunning,
+    );
+    expect(gone).toMatchObject({ state: 'idle', agent: false, record: null });
+    expect(hasLeftSomethingRunning(gone)).toBe(false);
+  });
+
+  it('is done at once for an agent that keeps no record, as before', () => {
+    const noRecord = run([
+      agentStarted,
+      [2000, { type: 'title', title: '◐ Fix the build' }],
+      [3000, { type: 'title', title: '✳ Fix the build' }],
+      [3100, nothingOnScreen],
+    ]);
+    expect(noRecord).toMatchObject({ state: 'done', since: 3100 });
+  });
+
+  it('does not concern a plain shell', () => {
+    const shell = run([
+      [100, { type: 'foreground', foreground: 'zsh' }],
+      [200, says('left-running')],
+      [9000, { type: 'tick' }],
+    ]);
+    expect(shell.state).toBe('idle');
   });
 });
 

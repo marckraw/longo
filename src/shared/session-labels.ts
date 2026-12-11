@@ -66,6 +66,9 @@ export function sessionDetail(
       return `Working, ${duration(elapsed)}`;
     case 'needs-you':
       return status.message === '' ? 'Waiting for your answer' : status.message;
+    case 'background':
+      // Its turn is over, but something it started is still running.
+      return `Running in the background, ${duration(elapsed)}`;
     case 'done':
     case 'idle':
       // An agent the app started again after a restart has resumed, not finished, until its next turn.

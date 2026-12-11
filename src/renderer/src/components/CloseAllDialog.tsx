@@ -1,3 +1,4 @@
+import { hasLeftSomethingRunning } from '@shared/session-state.ts';
 import type { SessionStatus } from '@shared/session-state.ts';
 import type { Group } from '@shared/types.ts';
 import {
@@ -18,7 +19,15 @@ function countWord(count: number): string {
 
 /** Says how many sessions are in the middle of something, so closing them is a knowing choice. */
 export function busySummary(statuses: Array<SessionStatus>): string {
-  const working = statuses.filter((status) => status.agent && status.state === 'working').length;
+  // An agent with something still running after its turn is not finished either,
+  // whether that turn ended well or in an error.
+  const working = statuses.filter(
+    (status) =>
+      status.agent &&
+      (status.state === 'working' ||
+        status.state === 'background' ||
+        (status.state === 'failed' && hasLeftSomethingRunning(status))),
+  ).length;
   const waiting = statuses.filter((status) => status.agent && status.state === 'needs-you').length;
   const parts: Array<string> = [];
   if (working > 0) {

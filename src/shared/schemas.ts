@@ -21,6 +21,12 @@ export const sessionInfoSchema = z.object({
   createdAt: z.number(),
   /** True while the session holds an agent the app started again after a restart */
   resumed: z.boolean(),
+  /**
+   * What the session's agent says it is doing in its own record: busy, idle, or
+   * idle with a command it started left running. Null for a session with no
+   * agent, or one whose agent keeps no record we can read.
+   */
+  agentSays: z.enum(['busy', 'idle', 'left-running']).nullable(),
 });
 
 export const groupSchema = z.object({

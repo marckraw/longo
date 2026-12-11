@@ -2,6 +2,10 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.2.2
+
+- **Not done while something is still running.** When Claude Code ends its turn with a command it started still going, such as a test run or a build, or with an agent of its own still at work, the row no longer says Done. It says "Running in the background", with a still ring of dashes in the working colour, until that ends. Closing such a session asks first.
+
 ## 0.2.1
 
 - **Opens without the warning.** Apple now checks every release before it goes out, so a longo. you download opens the first time. macOS no longer refuses it, and there is no trip to System Settings to allow it.

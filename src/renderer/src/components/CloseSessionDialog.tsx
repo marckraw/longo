@@ -26,7 +26,10 @@ export function CloseSessionDialog({
   onClose: () => void;
 }) {
   const status = useAppStore((state) => state.statuses[session.id]) ?? initialStatus(0);
-  const doing = status.state === 'needs-you' ? 'is waiting for your answer' : 'is still working';
+  const turnOver = status.state === 'background' || status.state === 'failed';
+  const says = turnOver
+    ? 'Its agent has finished its turn, but something it started is still running. Closing the session stops that too.'
+    : `Its agent ${status.state === 'needs-you' ? 'is waiting for your answer' : 'is still working'}. Closing the session stops it in the middle of its turn.`;
 
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
@@ -36,8 +39,7 @@ export function CloseSessionDialog({
             Close {sessionName(session, status)}?
           </AlertDialogTitle>
           <AlertDialogDescription className="text-xs text-ink-muted">
-            Its agent {doing}. Closing the session stops it in the middle of its turn. The
-            conversation is kept, and can be resumed in another session.
+            {says} The conversation is kept, and can be resumed in another session.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -3,6 +3,7 @@
 
 import { toast } from 'sonner';
 import type { Settings } from '@shared/ipc.ts';
+import { hasLeftSomethingRunning } from '@shared/session-state.ts';
 import { fitSidebarWidth } from '@shared/sidebar.ts';
 import type { Group, GroupId, SessionId } from '@shared/types.ts';
 import { useAppStore } from '@/store/app-store.ts';
@@ -43,13 +44,19 @@ export async function closeSession(id: SessionId): Promise<void> {
 
 /**
  * Closes a session the way you ask for it: at once, unless its agent is in the
- * middle of a turn, working or waiting for your answer. Then it asks first.
+ * middle of something: working, waiting for your answer, or with a command
+ * still running after its turn. Then it asks first.
  */
 export async function askToCloseSession(id: SessionId): Promise<void> {
   const state = useAppStore.getState();
   const status = state.statuses[id];
+  // A turn that failed can still have left a command running behind it.
   const midTurn =
-    status?.agent === true && (status.state === 'working' || status.state === 'needs-you');
+    status?.agent === true &&
+    (status.state === 'working' ||
+      status.state === 'needs-you' ||
+      status.state === 'background' ||
+      hasLeftSomethingRunning(status));
   if (midTurn) {
     state.openDialog({ kind: 'close-session', sessionId: id });
     return;
