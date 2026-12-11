@@ -140,4 +140,3 @@ A message a program sends to the terminal that is not text to display, such as a
 - **When Done clears.** Does a session stay Done until you look at it, until you type in it, or for a fixed time?
 - **Where ungrouped sessions sit.** The design draft lists them first, under no heading.
 - **Order.** Are groups, and the sessions inside one, kept in the order you made them, or can you rearrange them by hand?
-- **The app's name.** "Terminal app" is a working title.

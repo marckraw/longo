@@ -24,7 +24,7 @@ async function pressCommandW(app: ElectronApplication): Promise<void> {
 }
 
 test('a new session starts in the folder of the one you are in', async () => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'terminal-app-folder-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'longo-folder-')));
   const { app, page } = await launch();
   try {
     const first = await selectedSessionId(page);

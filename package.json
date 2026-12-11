@@ -1,6 +1,6 @@
 {
-  "name": "terminal-app",
-  "productName": "Terminal app",
+  "name": "longo",
+  "productName": "longo",
   "version": "0.1.8",
   "private": true,
   "description": "A terminal for running coding agents, with a sidebar we fully control.",
@@ -80,5 +80,5 @@
     "zustand": "^5.1.0"
   },
   "author": "Marcin Krawczyk",
-  "homepage": "https://github.com/marckraw/terminal-app"
+  "homepage": "https://github.com/marckraw/longo"
 }

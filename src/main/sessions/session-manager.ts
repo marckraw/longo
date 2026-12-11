@@ -129,7 +129,7 @@ function shellEnvironment() {
     ...inherited,
     TERM: 'xterm-256color',
     COLORTERM: 'truecolor',
-    TERM_PROGRAM: 'terminal-app',
+    TERM_PROGRAM: 'longo',
   };
 }
 

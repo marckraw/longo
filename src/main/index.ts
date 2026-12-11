@@ -10,6 +10,7 @@ import type { SessionId } from '@shared/types.ts';
 import { fitWindowBounds } from '@shared/window-bounds.ts';
 import type { Bounds } from '@shared/window-bounds.ts';
 import { createAttention } from './attention.ts';
+import { adoptOldData } from './data-folder.ts';
 import { openDatabase } from './db/client.ts';
 import { loadGroups, saveGroups } from './db/groups-repo.ts';
 import {
@@ -34,27 +35,42 @@ import { createSessionManager } from './sessions/session-manager.ts';
 import { startUpdates } from './updates.ts';
 
 // Switches for automated QA runs: a throwaway data folder and a fixed appearance.
-const qaEnabled = process.env['TERMINAL_APP_QA'] === '1';
+const qaEnabled = process.env['LONGO_QA'] === '1';
 // A QA run can keep its window off screen, so it does not get in the way of whoever is at the Mac.
-const hidden = process.env['TERMINAL_APP_HIDDEN'] === '1';
+const hidden = process.env['LONGO_HIDDEN'] === '1';
 // A QA run can put a stand-in where Claude Code would be started to resume a conversation.
-const standInAgent = qaEnabled ? process.env['TERMINAL_APP_QA_CLAUDE'] : undefined;
+const standInAgent = qaEnabled ? process.env['LONGO_QA_CLAUDE'] : undefined;
 // QA screenshots are taken at one pixel per point, so they can be laid over the designs.
 if (qaEnabled) {
   app.commandLine.appendSwitch('force-device-scale-factor', '1');
 }
-// The name the menu bar uses, in a development build too.
-app.setName('Terminal app');
+// The name the menu bar uses, in a development build too. It is written with
+// its dot, as accent. and puls. are; the app's file is plain "longo".
+app.setName('longo.');
 
-const dataFolder = process.env['TERMINAL_APP_USER_DATA'];
-// The data folder is named here, not left to follow the app's display name, so
-// renaming the app never orphans the database. A development build keeps its own
-// folder, so it cannot disturb the installed app's data.
-app.setPath(
-  'userData',
-  dataFolder ?? join(app.getPath('appData'), app.isPackaged ? 'terminal-app' : 'terminal-app-dev'),
-);
-const appearance = process.env['TERMINAL_APP_APPEARANCE'];
+const dataFolder = process.env['LONGO_USER_DATA'];
+// A development build keeps its own folder, so it cannot disturb the installed app's data.
+const ownFolder = app.isPackaged ? 'longo' : 'longo-dev';
+if (dataFolder === undefined) {
+  // Until 0.2.0 the app was "Terminal app". Its sessions and settings come along.
+  try {
+    const adopted = adoptOldData(
+      app.getPath('appData'),
+      {
+        folder: app.isPackaged ? 'terminal-app' : 'terminal-app-dev',
+        database: 'terminal-app.db',
+      },
+      { folder: ownFolder, database: 'longo.db' },
+    );
+    if (adopted.folder || adopted.database) {
+      log.info('Took over the data kept under the old name', adopted);
+    }
+  } catch (error) {
+    log.error('Could not take over the data kept under the old name', error);
+  }
+}
+app.setPath('userData', dataFolder ?? join(app.getPath('appData'), ownFolder));
+const appearance = process.env['LONGO_APPEARANCE'];
 if (appearance === 'light' || appearance === 'dark') {
   nativeTheme.themeSource = appearance;
 }
@@ -131,7 +147,7 @@ function createWindow(
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      additionalArguments: qaEnabled ? ['--terminal-app-qa'] : [],
+      additionalArguments: qaEnabled ? ['--longo-qa'] : [],
       // A hidden window still has to draw, or a QA run would photograph a blank page.
       backgroundThrottling: !hidden,
     },
@@ -168,7 +184,7 @@ function createWindow(
 async function start(): Promise<void> {
   log.info('Starting');
   const migrations = join(app.getAppPath(), 'drizzle');
-  const database = await openDatabase(join(app.getPath('userData'), 'terminal-app.db'), migrations);
+  const database = await openDatabase(join(app.getPath('userData'), 'longo.db'), migrations);
 
   log.info('Database is open');
 

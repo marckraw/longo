@@ -28,7 +28,7 @@ import { focusTerminal } from '@/terminal/terminal-registry.ts';
 import { StateMarker } from './StateMarker.tsx';
 
 /** Marks a drag as one of our sessions, so nothing else can be dropped on a group. */
-export const SESSION_DRAG_TYPE = 'application/x-terminal-app-session';
+export const SESSION_DRAG_TYPE = 'application/x-longo-session';
 const NO_GROUP = 'no-group';
 
 interface SessionRowProps {

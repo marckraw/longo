@@ -51,8 +51,8 @@ function squashed(text: string): string {
 test('an agent that was running is resumed after a restart, unless Settings says not to', async () => {
   test.setTimeout(150_000);
   const env = {
-    CLAUDE_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'terminal-app-qa-claude-')),
-    TERMINAL_APP_QA_CLAUDE: fakeClaude,
+    CLAUDE_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'longo-qa-claude-')),
+    LONGO_QA_CLAUDE: fakeClaude,
   };
 
   // An agent starts a conversation, and the app notices it.

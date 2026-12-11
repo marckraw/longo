@@ -18,7 +18,7 @@ describe('conversationFrom', () => {
     const file = JSON.stringify({
       pid: 76_019,
       sessionId: '50cd4769-7121-4094-afe0-1ef04f3a6f40',
-      cwd: '/Users/me/Projects/terminal-app',
+      cwd: '/Users/me/Projects/longo',
       startedAt: 1_796_926_979_000,
       kind: 'interactive',
       entrypoint: 'cli',

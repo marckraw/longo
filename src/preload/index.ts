@@ -45,7 +45,7 @@ function listen(channel: string, listener: (...args: Array<unknown>) => void): U
 }
 
 const api: AppApi = {
-  qa: process.argv.includes('--terminal-app-qa'),
+  qa: process.argv.includes('--longo-qa'),
   state: {
     get: () => ask(appStateSchema, channels.stateGet),
     onChange: (listener) =>

@@ -30,7 +30,7 @@ function count(text: string, part: string): number {
 test('sessions come back after a restart', async () => {
   test.setTimeout(120_000);
   // The folder as the system names it, which is how the app reports it.
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'terminal-app-restore-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'longo-restore-')));
 
   // Two sessions. The first is given a name, a group, a folder and something on its screen.
   const first = await launch();
@@ -126,7 +126,7 @@ test('sessions come back after a restart', async () => {
 });
 
 test('a session whose folder has gone comes back in the home folder', async () => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'terminal-app-restore-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'longo-restore-')));
   const first = await launch();
   const id = await selectedSessionId(first.page);
   await shellReady(first.page, id);

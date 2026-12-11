@@ -1,4 +1,4 @@
-# Terminal app
+# longo.
 
 A terminal for running coding agents, with a sidebar we fully control. macOS only.
 
@@ -8,6 +8,11 @@ an agent is working or waiting for you.
 
 The words used here (session, group, conversation, state) are defined in
 [GLOSSARY.md](GLOSSARY.md). The designs are in puls, linked from the Linear project.
+
+The name is written "longo.", with its dot, like accent. and puls. It is how the store
+manager says "logo" in the sketch "Reklama w telewizji" from _Za chwilę dalszy ciąg
+programu_, the same sketch accent. is named after. Until version 0.2.0 the app was called
+"Terminal app"; its data is taken over the first time longo starts.
 
 ## Run it
 
@@ -44,7 +49,7 @@ e2e            Playwright tests that start the real app.
 
 - **Sessions** live in the main process. Each has one shell. Quitting ends the shells,
   not the sessions: they come back when the app next starts. See "Restoring sessions".
-- **Groups** and the open sessions are saved in `terminal-app.db` in the app's data folder.
+- **Groups** and the open sessions are saved in `longo.db` in the app's data folder.
 - **A new session** starts in the folder of the session you are in. The first one after
   the app starts, with none to follow, starts in the home folder.
 - **Closing a session** asks first only when its agent is in the middle of a turn:
@@ -138,7 +143,7 @@ shell's own lines, not the conversation: see the next list.
   and forgotten when it ends. So sessions come back after a crash too.
 - What the terminals show is saved when the app quits, and every 30 seconds for
   those that have printed something new: the screen and the last 5,000 lines above it.
-  It is kept as plain text in `terminal-app.db`, so whatever was on screen is on disk.
+  It is kept as plain text in `longo.db`, so whatever was on screen is on disk.
 - A full-screen program's own screen is not saved, only the shell's lines around it.
   Claude Code is such a program: it draws on the terminal's alternate screen. So with
   Resume agents off, a session that held it comes back showing its prompt and the

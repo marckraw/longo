@@ -28,10 +28,10 @@ export interface LaunchOptions {
 }
 
 export async function launch(options: LaunchOptions = {}): Promise<RunningApp> {
-  const dataFolder = options.dataFolder ?? mkdtempSync(join(tmpdir(), 'terminal-app-qa-'));
+  const dataFolder = options.dataFolder ?? mkdtempSync(join(tmpdir(), 'longo-qa-'));
   mkdirSync(screenshots, { recursive: true });
-  // TERMINAL_APP_EXECUTABLE points the run at a packaged app instead of the build in out/.
-  const packaged = process.env['TERMINAL_APP_EXECUTABLE'];
+  // LONGO_EXECUTABLE points the run at a packaged app instead of the build in out/.
+  const packaged = process.env['LONGO_EXECUTABLE'];
   const app = await electron.launch({
     ...(packaged === undefined ? { args: [root] } : { executablePath: packaged, args: [] }),
     cwd: root,
@@ -39,15 +39,15 @@ export async function launch(options: LaunchOptions = {}): Promise<RunningApp> {
     colorScheme: options.appearance ?? 'dark',
     env: {
       ...process.env,
-      TERMINAL_APP_QA: '1',
-      TERMINAL_APP_HIDDEN: '1',
-      TERMINAL_APP_USER_DATA: dataFolder,
-      TERMINAL_APP_APPEARANCE: options.appearance ?? 'dark',
+      LONGO_QA: '1',
+      LONGO_HIDDEN: '1',
+      LONGO_USER_DATA: dataFolder,
+      LONGO_APPEARANCE: options.appearance ?? 'dark',
       // zsh starts without your own setup files. A run closes the app while its
       // shells are still starting, and would otherwise kill whatever those files
       // run, half way: pyenv, for one, then leaves a lock that holds up every new
       // shell on this Mac for a minute.
-      ZDOTDIR: mkdtempSync(join(tmpdir(), 'terminal-app-qa-zsh-')),
+      ZDOTDIR: mkdtempSync(join(tmpdir(), 'longo-qa-zsh-')),
       ...options.env,
     },
   });

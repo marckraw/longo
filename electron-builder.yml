@@ -1,5 +1,5 @@
-appId: dev.mrck.terminal-app
-productName: Terminal app
+appId: dev.mrck.longo
+productName: longo
 copyright: Copyright © 2026 Marcin Krawczyk
 
 directories:
@@ -7,7 +7,7 @@ directories:
   buildResources: build
 
 # No spaces in file names: GitHub rewrites them, and the updater then cannot find the file.
-artifactName: terminal-app-${version}-${arch}.${ext}
+artifactName: longo-${version}-${arch}.${ext}
 
 # The built app, the database migrations, and the package manifest. Nothing else.
 files:
@@ -31,6 +31,8 @@ mac:
     # Auto-update on macOS downloads the zip, not the dmg.
     - target: zip
       arch: [arm64]
+  # The bundle's own name stays plain "longo": Electron finds its helper apps by it, and
+  # they are named "longo Helper". The dot is added where the app writes its name itself.
   hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
@@ -44,6 +46,6 @@ dmg:
 publish:
   provider: github
   owner: marckraw
-  repo: terminal-app
+  repo: longo
   # The release workflow creates a draft first and publishes it once every file is uploaded.
   releaseType: draft
