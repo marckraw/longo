@@ -222,7 +222,10 @@ export function TerminalPane() {
         <ContextMenu
           onOpenChange={(open) => {
             if (!open) {
-              // Typing goes on where it was, whatever the menu did.
+              // Typing goes on where it was, whatever the menu did: at once, so
+              // nothing typed lands in a menu that is still fading out, and again
+              // after the menu has put the focus back where it thinks it belongs.
+              focusTerminal(selectedId);
               requestAnimationFrame(() => focusTerminal(selectedId));
               return;
             }

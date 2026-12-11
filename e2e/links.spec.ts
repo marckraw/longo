@@ -117,9 +117,15 @@ test('words a program links show the address behind them, and a right-click give
     await expect(menu.getByRole('menuitem', { name: 'Open link' })).toBeHidden();
     await expect(menu.getByRole('menuitem', { name: 'Copy' })).toBeDisabled();
     await menu.getByRole('menuitem', { name: 'Paste' }).click();
-    // What was pasted is typed at the prompt, and typing carries on in the terminal.
+    // The menu has to be gone before anything is typed: while it is still closing
+    // it has the keyboard, and a space would choose Paste a second time.
+    await expect(menu).toBeHidden();
+    await expect(page.locator('[data-terminal-host] .xterm-helper-textarea')).toBeFocused();
+    // What was pasted is at the prompt, once, and typing carries on in the terminal.
     await page.keyboard.type(' pasted');
     await expect.poll(() => terminalText(page, id)).toContain(`${HIDDEN} pasted`);
+    const prompt = (await terminalText(page, id)).split('\n').at(-1) ?? '';
+    expect(prompt.split(HIDDEN)).toHaveLength(2);
   } finally {
     await app.close();
   }
