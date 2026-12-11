@@ -1,7 +1,7 @@
 {
   "name": "longo",
   "productName": "longo",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "A terminal for running coding agents, with a sidebar we fully control.",
   "type": "module",
