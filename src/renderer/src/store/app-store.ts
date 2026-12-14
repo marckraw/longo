@@ -55,8 +55,8 @@ interface Store {
   focusLog: Array<Focus>;
   /** "Not now" holds the focus question off until then, in ms */
   focusSnoozedUntil: number;
-  /** What fills the space beside the sidebar: the terminal, or the focus log over it */
-  view: 'terminal' | 'focus-log';
+  /** What fills the space beside the sidebar: the terminal, or the focus log or the landscape over it */
+  view: 'terminal' | 'focus-log' | 'landscape';
   selectedId: SessionId | null;
   /** When you were last in each session, in ms. Jump lists the most recent first. */
   seenAt: Record<SessionId, number>;

@@ -179,6 +179,50 @@ process keeps every focus (`src/main/focus-store.ts`, saved through
 A QA run cannot wait three quarters of an hour, so it makes the focus clock later
 (`qaTools.ageFocus`), and reads the notifications the app would have shown.
 
+## Toolkits
+
+A toolkit is the skills and MCP servers an agent has in a session. The pane bar says how
+many. Command I opens the list beside the terminal, and Shift Command I opens the
+landscape: what Claude, Codex and Antigravity each have in a folder, by where it comes
+from. Both can be searched. longo only looks: to take something away it gives you the
+command to copy.
+
+**It asks the agent, and never works it out from files.** Files alone gave wrong answers.
+None of the questions calls a model.
+
+| Agent       | Skills                                                          | Servers                                 |
+| ----------- | --------------------------------------------------------------- | --------------------------------------- |
+| Claude      | `claude -p /context`, with servers and hooks switched off       | the same, after 6 s to let them connect |
+| Codex       | `codex app-server`: `skills/list`, again after `skills/changed` | `mcpServerStatus/list`                  |
+| Antigravity | `agy -p /skills`                                                | `agy plugin list` and its settings      |
+
+**When it asks.** Looking costs about 10 ms: it compares a fingerprint of the agent's
+version, settings, skills and plugins with the one the last answer had. Only if that
+differs, or the answer is a day old, is the agent asked, in the background, one question
+at a time. It looks when an agent starts, when a turn starts or ends, when you go to
+another session and when you come back to the window. Servers are checked only while a
+list is open, at most every ten minutes, because that connects to them. The refresh button
+asks whatever the fingerprint says. Some changes need it, such as a connector you switched
+off on claude.ai.
+
+**What a conversation was really given** is read from Claude Code's own record of it, and
+that is shown over the answer. It also teaches longo what the answer leaves out: a
+conversation in a terminal gets a few more skills than `/context` lists from a program.
+Until longo has seen one begin, it says so, and does not call a skill gone that the answer
+may only have left out. Codex's and Antigravity's records are not read yet.
+
+**What it will not do.** It does not ask Claude in a folder you have not trusted. It does
+not start a server a repository sets up and you have not approved; asked plainly, Claude
+Code would. An answer that reads differently from how longo knows it is refused whole:
+the old one stays, and the list says the agent could not be asked. Antigravity starts the
+servers of its plugins whenever it is asked anything, and longo cannot prevent that.
+
+The answers are kept in `toolkits.json` in the app's data folder. Deleting it costs
+nothing but asking again. The rules are in `src/shared/toolkit.ts`, when to ask is in
+`src/main/toolkit/toolkits.ts`, and each agent has a file beside it that reads its
+answers. All of it is tied to how the agents work in December 2026. A QA run asks
+stand-ins (`e2e/fixtures/agents`), never your own agents.
+
 ## Restoring sessions
 
 When the app starts it brings back the sessions that were open when it last ran:
@@ -289,6 +333,8 @@ sessions themselves come back. An update you ignore is installed the next time y
 
 ## Not done yet
 
+- The records of Codex and Antigravity conversations. Their toolkits are what the agent
+  answers, not what a running conversation was given.
 - Split panes. The designs have the buttons; the glossary's open list has the question.
 - Jump does not find groups, or what is on a session's screen.
 - Resuming any agent but Claude Code, or with the options it was started with.

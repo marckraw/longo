@@ -64,7 +64,24 @@ export function installMenu(
     { role: 'editMenu' },
     {
       label: 'View',
-      submenu: [{ role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' }],
+      submenu: [
+        {
+          id: 'toolkit',
+          label: 'Toolkit of This Session',
+          accelerator: 'Command+I',
+          click: () => send({ type: 'toolkit' }),
+        },
+        {
+          id: 'landscape',
+          label: 'Skills and MCP Servers',
+          accelerator: 'Shift+Command+I',
+          click: () => send({ type: 'landscape' }),
+        },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+        { type: 'separator' },
+        { role: 'toggleDevTools' },
+      ],
     },
     {
       label: 'Focus',

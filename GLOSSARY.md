@@ -42,6 +42,18 @@ Starting a restored session's agent again with the conversation it had. It happe
 **Topic**
 The short title an agent gives its current conversation, such as "Graph view". An agent session's row is named after its topic.
 
+**Toolkit**
+The skills and MCP servers an agent has in a session. An agent session has one; a shell session does not. It depends on the agent, the folder it was started in and the account you are signed in with, so two sessions can have different ones.
+
+**Skill**
+Instructions an agent can load for one kind of work. Most are told to the agent at the start of a conversation. One marked _Only you_ is not: the agent does not know of it, but you can start it by name.
+
+**Server**
+An MCP server: a program or a service that gives an agent tools. It can be ready, waiting for you to sign in, or not started.
+
+**Given**
+What a conversation was told it has, when it began or was last cleared or compacted. It stays, whatever changes on disk afterwards. A toolkit is out of date when a new conversation would be given something else.
+
 ## How sessions are organised
 
 **Group**
@@ -108,6 +120,12 @@ The area of the window that shows one session's screen. The first draft shows a 
 
 **Pane bar**
 The strip above a pane that says which session it shows and that session's current folder.
+
+**Landscape**
+The toolkits of every agent in one folder, side by side, by where each thing comes from. Shift Command I opens it in place of the pane.
+
+**Place**
+Where a skill or a server comes from, nearest first: the folder, your own settings for that folder, your settings for every folder, a plugin, the account you are signed in with, or the agent itself.
 
 **Link**
 A web address in a session's screen, or words a program has linked to one. Pointing at it shows the address at the foot of the pane, and a click opens it in the default browser. Only web and mail addresses open.

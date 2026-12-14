@@ -1,0 +1,28 @@
+#!/bin/bash
+# Stands in for Claude Code in QA runs of the toolkit. Asked a question, as the
+# app asks it, it prints the answer the run prepared. Started plainly in a
+# session it holds a conversation, as fake-claude.sh does.
+#
+# Its HOME is the folder the run made, which also holds the answers.
+if [ "$1" = -p ]; then
+  what=servers
+  for word in "$@"; do
+    [ "$word" = --strict-mcp-config ] && what=skills
+  done
+  echo "claude $what" >>"$HOME/asked.log"
+  [ "$what" = servers ] && cat >/dev/null
+  cat "$HOME/answers/claude-$what.jsonl"
+  exit
+fi
+
+if [ -z "$FAKE_CLAUDE" ]; then
+  FAKE_CLAUDE=1 exec -a claude /bin/bash "$0" "$@"
+fi
+records="$CLAUDE_CONFIG_DIR/sessions"
+mkdir -p "$records"
+printf '{"pid":%d,"sessionId":"%s","kind":"interactive","status":"idle"}\n' $$ "$1" >"$records/$$.json"
+trap 'rm -f "$records/$$.json"; printf "\033]0;\007"; stty echo' EXIT
+printf '\033]0;✳ Fake task\007'
+echo "Fake Claude Code holds conversation $1"
+stty -echo
+IFS= read -rsn1 _

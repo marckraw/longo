@@ -198,6 +198,10 @@ export const appCommandSchema = z.discriminatedUnion('type', [
   /** Say what you are focusing on, or answer a focus whose time is up */
   z.object({ type: z.literal('focus') }),
   z.object({ type: z.literal('focus-log') }),
+  /** Open or close the toolkit of the session on screen */
+  z.object({ type: z.literal('toolkit') }),
+  /** Open or close the skills and servers of every agent in the folder on screen */
+  z.object({ type: z.literal('landscape') }),
   /** Go to one session, as clicking its notification does */
   z.object({ type: z.literal('show-session'), id: z.string() }),
   z.object({ type: z.literal('select-session'), index: z.number().int() }),

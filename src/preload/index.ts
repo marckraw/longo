@@ -27,6 +27,8 @@ import {
   sessionInfoSchema,
   textSchema,
 } from '@shared/schemas.ts';
+import { toolkitChannels } from '@shared/toolkit-api.ts';
+import { landscapeSchema, sessionToolkitSchema } from '@shared/toolkit-schemas.ts';
 
 /** Asks the main process for something and checks the answer. */
 async function ask<Schema extends z.ZodType>(
@@ -133,6 +135,13 @@ const api: AppApi = {
   },
   settings: {
     set: (settings) => tell(channels.settingsSet, settings),
+  },
+  toolkit: {
+    session: (id, how) => ask(sessionToolkitSchema.nullable(), toolkitChannels.session, id, how),
+    landscape: (folder, how) =>
+      ask(landscapeSchema.nullable(), toolkitChannels.landscape, folder, how),
+    showSkill: (agent, folder, name) => tell(toolkitChannels.openSkill, agent, folder, name),
+    onChange: (listener) => listen(toolkitChannels.changed, () => listener()),
   },
   updates: {
     install: () => tell(channels.updateInstall),

@@ -52,6 +52,8 @@ export interface SessionEvents {
 
 export interface SessionManager {
   list: () => Array<SessionInfo>;
+  /** The conversation a session's agent holds, or null if it has none or that is not known */
+  conversation: (id: SessionId) => string | null;
   /**
    * Starts a shell. Without a size it starts at the starting size and is resized
    * once it is shown. It starts in the folder of the session `besideId`, or in
@@ -321,6 +323,8 @@ export function createSessionManager(events: SessionEvents): SessionManager {
 
   return {
     list: () => [...sessions.values()].map((session) => session.info),
+
+    conversation: (id) => sessions.get(id)?.conversation ?? null,
 
     create: (groupId, size, besideId) => {
       const beside = besideId === null ? undefined : sessions.get(besideId)?.info.cwd;

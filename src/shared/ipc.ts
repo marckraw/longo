@@ -23,6 +23,7 @@ import type {
   settingsSchema,
   terminalSizeSchema,
 } from './schemas.ts';
+import type { ToolkitApi } from './toolkit-api.ts';
 import type { DeletedGroup, GroupId, SessionId, SessionInfo } from './types.ts';
 
 export type Unsubscribe = () => void;
@@ -143,6 +144,7 @@ export interface AppApi {
     /** Changes the settings. It takes effect at once and is kept. */
     set: (settings: Settings) => Promise<void>;
   };
+  toolkit: ToolkitApi;
   updates: {
     /** Saves the sessions and ends their shells, then restarts into the update that is waiting */
     install: () => Promise<void>;
