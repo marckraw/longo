@@ -2,6 +2,7 @@
 // only ever replaced whole; everything else here is the window's own.
 
 import { create } from 'zustand';
+import type { Focus, FocusLink, FocusState } from '@shared/focus.ts';
 import type { AppState, Settings } from '@shared/ipc.ts';
 import { initialStatus, reduceStatus } from '@shared/session-state.ts';
 import type { SessionSignal, SessionStatus } from '@shared/session-state.ts';
@@ -15,8 +16,26 @@ export interface PointedAt {
   side: 'left' | 'right';
 }
 
+/** A focus that has just ended, for the dialog that asks what is next. */
+export interface EndedFocus {
+  name: string;
+  tags: Array<string>;
+  categoryId: string | null;
+  links: Array<FocusLink>;
+  minutes: number;
+  /** How long it lasted, as it went into the log */
+  spentMs: number;
+}
+
 export type OpenDialog =
   | { kind: 'new-group'; sessionIds: Array<SessionId> }
+  /** Say what you are focusing on. `asked`: the app opened it. `ended`: a focus has just ended. */
+  | { kind: 'focus'; asked: boolean; ended: EndedFocus | null }
+  /** Change a focus, the running one or one in the log */
+  | { kind: 'edit-focus'; focusId: string }
+  /** The focus ran well over its time: was that time part of it? */
+  | { kind: 'focus-over' }
+  | { kind: 'categories' }
   | { kind: 'edit-group'; groupId: GroupId }
   | { kind: 'close-all'; groupId: GroupId }
   | { kind: 'close-session'; sessionId: SessionId }
@@ -30,6 +49,14 @@ interface Store {
   saveFailed: boolean;
   home: string;
   settings: Settings;
+  /** The running focus, the categories, and since when there has been no focus */
+  focus: FocusState;
+  /** The focuses that have ended, newest first. Read again whenever the log changes. */
+  focusLog: Array<Focus>;
+  /** "Not now" holds the focus question off until then, in ms */
+  focusSnoozedUntil: number;
+  /** What fills the space beside the sidebar: the terminal, or the focus log over it */
+  view: 'terminal' | 'focus-log';
   selectedId: SessionId | null;
   /** When you were last in each session, in ms. Jump lists the most recent first. */
   seenAt: Record<SessionId, number>;
@@ -62,6 +89,9 @@ interface Store {
   pinStatus: (id: SessionId, status: SessionStatus) => void;
   tick: (now: number) => void;
   pointAtLink: (link: PointedAt | null) => void;
+  setFocusLog: (log: Array<Focus>) => void;
+  snoozeFocus: (until: number) => void;
+  showView: (view: Store['view']) => void;
   openDialog: (dialog: OpenDialog) => void;
   setRenaming: (id: SessionId | null) => void;
   toggleSidebar: () => void;
@@ -91,7 +121,16 @@ export const useAppStore = create<Store>((set, get) => ({
   saveFailed: false,
   home: '',
   // Until the main process says what they are.
-  settings: { resumeAgents: true, tellWhenNeeded: true, sidebarWidth: SIDEBAR.usual },
+  settings: {
+    resumeAgents: true,
+    tellWhenNeeded: true,
+    sidebarWidth: SIDEBAR.usual,
+    askFocus: true,
+  },
+  focus: { current: null, categories: [], withoutSince: Date.now(), version: -1 },
+  focusLog: [],
+  focusSnoozedUntil: 0,
+  view: 'terminal',
   selectedId: null,
   seenAt: {},
   statuses: {},
@@ -106,7 +145,9 @@ export const useAppStore = create<Store>((set, get) => ({
   drag: { sessionId: null, over: null },
 
   applyState: (state) => {
-    const { selectedId, statuses, pendingId, pinned } = get();
+    const { selectedId, statuses, pendingId, pinned, focus, focusSnoozedUntil } = get();
+    // "Not now" was about the question then. A focus started since is a new one.
+    const started = state.focus.current !== null && state.focus.current.id !== focus.current?.id;
     const now = Date.now();
     const nextStatuses: Record<SessionId, SessionStatus> = {};
     for (const session of state.sessions) {
@@ -137,6 +178,8 @@ export const useAppStore = create<Store>((set, get) => ({
       saveFailed: state.saveFailed,
       home: state.home,
       settings: state.settings,
+      focus: state.focus,
+      focusSnoozedUntil: started ? 0 : focusSnoozedUntil,
       statuses: nextStatuses,
       selectedId: stillThere ? wanted : (ordered.at(-1)?.id ?? null),
     });
@@ -144,7 +187,12 @@ export const useAppStore = create<Store>((set, get) => ({
 
   select: (id) => {
     const exists = id === null || get().sessions.some((session) => session.id === id);
-    set(exists ? { selectedId: id, pendingId: null } : { pendingId: id });
+    // Going to a session is going to its terminal, whatever was over it.
+    set(
+      exists
+        ? { selectedId: id, pendingId: null, view: 'terminal' }
+        : { pendingId: id, view: 'terminal' },
+    );
   },
 
   signal: (id, signal) => {
@@ -177,6 +225,9 @@ export const useAppStore = create<Store>((set, get) => ({
   toggleSidebar: () => set({ sidebarOpen: !get().sidebarOpen }),
   setSidebarDrag: (sidebarDrag) => set({ sidebarDrag }),
   pointAtLink: (pointedLink) => set({ pointedLink }),
+  setFocusLog: (focusLog) => set({ focusLog }),
+  snoozeFocus: (focusSnoozedUntil) => set({ focusSnoozedUntil }),
+  showView: (view) => set({ view }),
   setDrag: (drag) => set({ drag }),
 }));
 

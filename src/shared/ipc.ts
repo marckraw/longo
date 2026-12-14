@@ -3,11 +3,18 @@
 
 import type { z } from 'zod';
 import type { Waiting } from './attention.ts';
+import type { Focus, FocusCategory, FocusInput } from './focus.ts';
 import type { Browser } from './links.ts';
 import type {
   appCommandSchema,
   appStateSchema,
   attentionSchema,
+  categoryInputSchema,
+  categorySaveResultSchema,
+  focusEditSchema,
+  focusFinishSchema,
+  focusNoticesSchema,
+  focusSaveResultSchema,
   groupInputSchema,
   groupSaveResultSchema,
   openedLinksSchema,
@@ -37,6 +44,12 @@ export type RestoredSessions = z.infer<typeof restoredSessionsSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
 export type Attention = z.infer<typeof attentionSchema>;
 export type OpenedLinks = z.infer<typeof openedLinksSchema>;
+export type FocusEdit = z.infer<typeof focusEditSchema>;
+export type FocusFinish = z.infer<typeof focusFinishSchema>;
+export type FocusSaveResult = z.infer<typeof focusSaveResultSchema>;
+export type CategoryInput = z.infer<typeof categoryInputSchema>;
+export type CategorySaveResult = z.infer<typeof categorySaveResultSchema>;
+export type FocusNotices = z.infer<typeof focusNoticesSchema>;
 
 export interface AppApi {
   /** True when the app was started for an automated QA run */
@@ -105,6 +118,27 @@ export interface AppApi {
     read: () => Promise<string>;
     write: (text: string) => Promise<void>;
   };
+  focus: {
+    /** Starts a focus. One that is running ends at that moment. */
+    start: (input: FocusInput) => Promise<FocusSaveResult>;
+    /** Changes a focus, the running one or one in the log */
+    edit: (id: string, edit: FocusEdit) => Promise<FocusSaveResult>;
+    /** Moves the running focus's end ten minutes on */
+    addMinutes: () => Promise<void>;
+    /** Ends the running focus */
+    finish: (how: FocusFinish) => Promise<void>;
+    /** The focuses that have ended, newest first */
+    log: () => Promise<Array<Focus>>;
+    /** Takes a focus out of the log, and answers with it so it can be put back */
+    remove: (id: string) => Promise<Focus>;
+    restore: (focus: Focus) => Promise<void>;
+    createCategory: (input: CategoryInput) => Promise<CategorySaveResult>;
+    updateCategory: (id: string, input: CategoryInput) => Promise<CategorySaveResult>;
+    /** Deletes a category, and answers with it so it can be put back. Its focuses stay. */
+    removeCategory: (id: string) => Promise<FocusCategory>;
+    /** Puts a deleted category back. False if its name has been taken since. */
+    restoreCategory: (category: FocusCategory) => Promise<boolean>;
+  };
   settings: {
     /** Changes the settings. It takes effect at once and is kept. */
     set: (settings: Settings) => Promise<void>;
@@ -123,6 +157,12 @@ export interface AppApi {
     clickNotification: (id: SessionId) => Promise<void>;
     /** The links the app has opened, which in a QA run it only notes down */
     openedLinks: () => Promise<OpenedLinks>;
+    /** Makes it `ms` later for the running focus, or for the time without one */
+    ageFocus: (ms: number) => Promise<void>;
+    /** The notifications shown when a focus's time ran out */
+    focusNotices: () => Promise<FocusNotices>;
+    /** Does what clicking such a notification does */
+    clickFocusNotice: () => Promise<void>;
   };
 }
 
@@ -154,12 +194,26 @@ export const channels = {
   linkBrowsers: 'link:browsers',
   clipboardRead: 'clipboard:read',
   clipboardWrite: 'clipboard:write',
+  focusStart: 'focus:start',
+  focusEdit: 'focus:edit',
+  focusAddMinutes: 'focus:add-minutes',
+  focusFinish: 'focus:finish',
+  focusLog: 'focus:log',
+  focusRemove: 'focus:remove',
+  focusRestore: 'focus:restore',
+  categoryCreate: 'category:create',
+  categoryUpdate: 'category:update',
+  categoryRemove: 'category:remove',
+  categoryRestore: 'category:restore',
   settingsSet: 'settings:set',
   attentionReport: 'attention:report',
   qaAttention: 'qa:attention',
   qaClickNotification: 'qa:click-notification',
   qaFailSaves: 'qa:fail-saves',
   qaOpenedLinks: 'qa:opened-links',
+  qaAgeFocus: 'qa:age-focus',
+  qaFocusNotices: 'qa:focus-notices',
+  qaClickFocusNotice: 'qa:click-focus-notice',
   updateInstall: 'update:install',
   command: 'app:command',
 } as const;

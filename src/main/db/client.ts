@@ -6,9 +6,9 @@ import type { SQLInputValue } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
 import type { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import { migrate } from 'drizzle-orm/sqlite-proxy/migrator';
-import { groups, sessions, settings } from './schema.ts';
+import { focusCategories, focuses, groups, sessions, settings } from './schema.ts';
 
-const schema = { groups, sessions, settings };
+const schema = { focusCategories, focuses, groups, sessions, settings };
 
 export type Database = SqliteRemoteDatabase<typeof schema>;
 

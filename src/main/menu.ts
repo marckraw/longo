@@ -67,6 +67,23 @@ export function installMenu(
       submenu: [{ role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' }],
     },
     {
+      label: 'Focus',
+      submenu: [
+        {
+          id: 'focus',
+          label: 'What Are You Focusing On?…',
+          accelerator: 'Shift+Command+F',
+          click: () => send({ type: 'focus' }),
+        },
+        {
+          id: 'focus-log',
+          label: 'Focus Log',
+          accelerator: 'Shift+Command+L',
+          click: () => send({ type: 'focus-log' }),
+        },
+      ],
+    },
+    {
       label: 'Window',
       submenu: [
         { role: 'minimize' },

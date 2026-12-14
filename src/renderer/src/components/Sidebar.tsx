@@ -4,6 +4,7 @@ import type { Group, GroupId, SessionInfo } from '@shared/types.ts';
 import { moveSession, newSession } from '@/lib/actions.ts';
 import { cn } from '@/lib/utils';
 import { orderedSessions, useAppStore } from '@/store/app-store.ts';
+import { FocusStrip } from './FocusStrip.tsx';
 import { GroupHeading } from './GroupHeading.tsx';
 import { SESSION_DRAG_TYPE, SessionRow } from './SessionRow.tsx';
 
@@ -184,6 +185,11 @@ export function Sidebar() {
         >
           <PanelLeft className="size-4" />
         </button>
+      </div>
+
+      {/* What you are focusing on comes before every session. */}
+      <div className="shrink-0 px-3 pb-2">
+        <FocusStrip />
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pt-2 pb-3">

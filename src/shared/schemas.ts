@@ -4,6 +4,14 @@
 // derived from here.
 
 import { z } from 'zod';
+import {
+  CATEGORY_COLOURS,
+  CATEGORY_NAME_MAX,
+  FOCUS_LENGTHS,
+  FOCUS_TYPED_MAX,
+  LINK_NAME_MAX,
+  LINKS_MAX,
+} from './focus.ts';
 import { LINK_MAX } from './links.ts';
 import { SIDEBAR } from './sidebar.ts';
 
@@ -52,7 +60,99 @@ export const settingsSchema = z.object({
   tellWhenNeeded: z.boolean(),
   /** The sidebar's width, in points */
   sidebarWidth: z.number().int().min(SIDEBAR.narrowest).max(SIDEBAR.widest),
+  /** Ask what you are focusing on when there has been no focus for a while */
+  askFocus: z.boolean(),
 });
+
+/** A session a focus is linked to: its id, and what it was called and which group it was in. */
+export const focusLinkSchema = z.object({
+  sessionId: z.string(),
+  name: z.string().max(LINK_NAME_MAX),
+  group: z.string().max(LINK_NAME_MAX).nullable(),
+});
+export const focusLinksSchema = z.array(focusLinkSchema).max(LINKS_MAX);
+
+/** One thing you said you were working on, running or ended. */
+export const focusSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  tags: z.array(z.string()),
+  /** Its category, or null. A category that has been deleted counts as none. */
+  categoryId: z.string().nullable(),
+  links: z.array(focusLinkSchema),
+  startedAt: z.number(),
+  /** The length chosen, with any minutes added since */
+  minutes: z.number().int().min(1),
+  /** When it ended, or null while it runs */
+  endedAt: z.number().nullable(),
+  /** Where counting stopped because the app was away when its time ran out, or null */
+  frozenAt: z.number().nullable(),
+});
+export const focusLogSchema = z.array(focusSchema);
+
+export const focusCategorySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  colour: z.enum(CATEGORY_COLOURS),
+  /** Order in the lists, lowest first */
+  position: z.number().int(),
+});
+
+/** What the window is told about focus with every change of state. The log is asked for apart. */
+export const focusStateSchema = z.object({
+  /** The focus that is running, or over its time and waiting for your answer, or null */
+  current: focusSchema.nullable(),
+  categories: z.array(focusCategorySchema),
+  /** Since when there has been no focus: the last one's end, or when the app started */
+  withoutSince: z.number(),
+  /** Goes up whenever the log changes, so the window knows to read it again */
+  version: z.number().int(),
+});
+
+/** What the focus dialog sends: the name as typed, #tags and all. */
+export const focusInputSchema = z.object({
+  name: z.string().max(FOCUS_TYPED_MAX),
+  minutes: z.union(FOCUS_LENGTHS.map((length) => z.literal(length))),
+  categoryId: z.string().nullable(),
+  links: focusLinksSchema,
+});
+
+/** A change to a focus, running or in the log. Null links leaves them as they are. */
+export const focusEditSchema = z.object({
+  name: z.string().max(FOCUS_TYPED_MAX),
+  categoryId: z.string().nullable(),
+  links: focusLinksSchema.nullable(),
+});
+
+/** How the running focus ends: with the time past its end, or without, and what its sessions are called now. */
+export const focusFinishSchema = z.object({
+  countOver: z.boolean(),
+  links: focusLinksSchema,
+});
+
+export const focusSaveResultSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true) }),
+  z.object({ ok: z.literal(false), problem: z.literal('empty') }),
+]);
+
+export const categoryInputSchema = z.object({
+  name: z.string().max(CATEGORY_NAME_MAX * 4),
+  colour: z.enum(CATEGORY_COLOURS),
+});
+
+export const categorySaveResultSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), category: focusCategorySchema }),
+  z.object({
+    ok: z.literal(false),
+    problem: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('empty') }),
+      z.object({ kind: z.literal('taken'), by: z.string() }),
+    ]),
+  }),
+]);
+
+/** What a QA run can see of the notifications shown when a focus's time ran out. */
+export const focusNoticesSchema = z.array(z.object({ title: z.string(), body: z.string() }));
 
 export const appStateSchema = z.object({
   sessions: z.array(sessionInfoSchema),
@@ -64,6 +164,7 @@ export const appStateSchema = z.object({
   /** The version of an update that has been downloaded and is waiting for a restart, or null */
   updateReady: z.string().nullable(),
   settings: settingsSchema,
+  focus: focusStateSchema,
 });
 
 export const groupInputSchema = z.object({
@@ -94,6 +195,9 @@ export const appCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('close-session') }),
   z.object({ type: z.literal('open-settings') }),
   z.object({ type: z.literal('jump') }),
+  /** Say what you are focusing on, or answer a focus whose time is up */
+  z.object({ type: z.literal('focus') }),
+  z.object({ type: z.literal('focus-log') }),
   /** Go to one session, as clicking its notification does */
   z.object({ type: z.literal('show-session'), id: z.string() }),
   z.object({ type: z.literal('select-session'), index: z.number().int() }),
@@ -161,4 +265,5 @@ export const openedLinksSchema = z.array(
 );
 
 export const flagSchema = z.boolean();
+export const numberSchema = z.number();
 export const textSchema = z.string();

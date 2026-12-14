@@ -42,3 +42,40 @@ export const sessions = sqliteTable('sessions', {
   /** When `screen` was saved, in ms */
   screenSavedAt: integer('screen_saved_at'),
 });
+
+/** The categories a focus can be filed under. */
+export const focusCategories = sqliteTable('focus_categories', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  /** The name lower-cased and trimmed, so two categories cannot differ only by capitals */
+  nameKey: text('name_key').notNull().unique(),
+  /** One of the six category colours, by name */
+  colour: text('colour').notNull(),
+  position: integer('position').notNull(),
+});
+
+/**
+ * Every focus: the one that is running, and all that have ended. This is the
+ * focus log.
+ */
+export const focuses = sqliteTable('focuses', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  /** Its tags, as a JSON list of words */
+  tags: text('tags').notNull(),
+  /**
+   * Its category. Not tied to the categories table: a deleted category leaves
+   * its id here, so putting the category back puts its focuses back in it.
+   */
+  categoryId: text('category_id'),
+  /** The sessions it was linked to, as a JSON list of their ids, names and groups */
+  links: text('links').notNull(),
+  /** In ms */
+  startedAt: integer('started_at').notNull(),
+  /** The length chosen, with any minutes added since */
+  minutes: integer('minutes').notNull(),
+  /** In ms, or null while it runs */
+  endedAt: integer('ended_at'),
+  /** In ms: where counting stopped because the app was away when its time ran out */
+  frozenAt: integer('frozen_at'),
+});

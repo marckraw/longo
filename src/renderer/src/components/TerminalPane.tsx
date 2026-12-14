@@ -186,6 +186,8 @@ export function TerminalPane() {
   const selectedId = useAppStore((state) => state.selectedId);
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
   const draggingSidebar = useAppStore((state) => state.sidebarDrag !== null);
+  // The focus log lies over the pane. While it does, nothing here takes a key or a click.
+  const covered = useAppStore((state) => state.view !== 'terminal');
   const host = useRef<HTMLDivElement>(null);
   const [menuSubject, setMenuSubject] = useState<MenuSubject>({ link: null, selection: '' });
 
@@ -194,6 +196,17 @@ export function TerminalPane() {
       showTerminal(selectedId, host.current);
     }
   }, [selectedId]);
+
+  // When the log goes away the keys go back to the terminal, however it went:
+  // Esc, a click on a session, a shortcut. Not while a dialog has them.
+  useEffect(() => {
+    const { dialog } = useAppStore.getState();
+    if (!covered && selectedId && dialog === null) {
+      focusTerminal(selectedId);
+    }
+    // Only the pane being uncovered is the occasion; choosing a session has its own.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [covered]);
 
   // Keep the terminal's rows and columns matched to the space it has. Not while
   // the sidebar's edge is being dragged: the programs in the terminal are told
@@ -216,7 +229,7 @@ export function TerminalPane() {
   }, [selectedId, sidebarOpen, draggingSidebar]);
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-surface-terminal">
+    <main className="flex min-w-0 flex-1 flex-col bg-surface-terminal" inert={covered}>
       <PaneBar />
       {selectedId ? (
         <ContextMenu

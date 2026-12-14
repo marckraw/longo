@@ -2,6 +2,15 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.3.0
+
+- **Say what you are focusing on.** A row at the top of the sidebar always shows the one thing you said you are on, its category and how long is left. Shift Command F sets it: a name, 15, 25, 45 or 90 minutes, and a category. Words that start with `#` and a letter are tags.
+- **Link it to sessions, or to none.** A focus can name the sessions it happens in, and they carry a bar in its colour in the sidebar. A focus on something outside the terminal is logged all the same.
+- **longo. asks when you have not said.** After 15 minutes with no focus it asks, once you have stopped typing. Not now puts it off for 15 minutes, and Settings has a switch to stop it.
+- **When the time is up, it keeps counting.** macOS shows a notification, and the focus runs on until you say what happened. Back more than five minutes late, you choose whether the extra time was part of it.
+- **The focus log.** Shift Command L shows what you did, by day and by week, split by category, with filters for a category and a tag. Copy day puts a day on the clipboard as plain text, ready for a daily.
+- **Categories.** Add, rename, recolour and delete them. Deleting one keeps its focuses and can be undone.
+
 ## 0.2.4
 
 0.2.3 was tagged but never published: one of its new tests typed before a menu had closed, and failed on GitHub's Mac. What it would have brought is here.

@@ -52,6 +52,28 @@ A group is not tied to a folder, a repository, a host or anything else. A group 
 **Ungrouped session**
 A session that is in no group. A session is in one group or in none.
 
+## What you are working on
+
+**Focus**
+One thing you have said you are working on, for a length of time you chose. One focus runs at a time. It has a name, and can have a category, tags and linked sessions.
+
+A focus is about you, not about a terminal. It is not a session and is never called one. It can have no linked sessions at all: reading a pull request in the browser is a focus too.
+
+**Over its time**
+A focus whose time has run out but which you have not ended. It keeps counting, upwards, until you say what happened: you were still on it, or you had moved on. Counting stops when the app quits or the Mac sleeps.
+
+**Category**
+One of a short list of names, each with a colour, that a focus can be filed under: work, a product, personal. A focus has one category or none. The category is how a day is split and coloured in the focus log.
+
+**Tag**
+A word on a focus, typed in its name with a `#` and starting with a letter. A focus can have any number of tags, and a tag can be on any number of focuses. A tag exists for as long as some focus has it.
+
+**Linked session**
+A session a focus has been linked to, because the work happens there. A link is a note, not a rule: nothing stops you working in a session that is not linked. The log keeps the linked session's name after the session has closed.
+
+**Focus log**
+Every focus that has ended, by day. It is what you read to say what you did.
+
 ## What you see
 
 **Window**
@@ -139,6 +161,7 @@ A message a program sends to the terminal that is not text to display, such as a
 | Session, for an agent's record of work | It collides with our own session                | Conversation                                           |
 | Terminal, on its own                   | It could mean the app, a pane or the engine     | The word for the one you mean                          |
 | Project, for a group                   | A group is not tied to a repository or a folder | Group                                                  |
+| Session, for a stretch of focused work | It collides with our own session                | Focus                                                  |
 
 ## Not decided yet
 

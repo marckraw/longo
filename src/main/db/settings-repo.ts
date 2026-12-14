@@ -14,12 +14,14 @@ export const DEFAULT_SETTINGS: Settings = {
   resumeAgents: true,
   tellWhenNeeded: true,
   sidebarWidth: SIDEBAR.usual,
+  askFocus: true,
 };
 
 const RESUME_AGENTS = 'resume-agents';
 const TELL_WHEN_NEEDED = 'tell-when-needed';
 const WINDOW_BOUNDS = 'window-bounds';
 const SIDEBAR_WIDTH = 'sidebar-width';
+const ASK_FOCUS = 'ask-focus';
 
 export async function loadSettings(db: Database): Promise<Settings> {
   const rows = await db.select().from(settings);
@@ -27,12 +29,14 @@ export async function loadSettings(db: Database): Promise<Settings> {
   const resume = kept.get(RESUME_AGENTS);
   const tell = kept.get(TELL_WHEN_NEEDED);
   const width = kept.get(SIDEBAR_WIDTH);
+  const ask = kept.get(ASK_FOCUS);
   return {
     resumeAgents: resume === undefined ? DEFAULT_SETTINGS.resumeAgents : resume !== 'off',
     tellWhenNeeded: tell === undefined ? DEFAULT_SETTINGS.tellWhenNeeded : tell !== 'off',
     // Whatever was written, the sidebar gets a width it can have.
     sidebarWidth:
       width === undefined ? DEFAULT_SETTINGS.sidebarWidth : fitSidebarWidth(Number(width)),
+    askFocus: ask === undefined ? DEFAULT_SETTINGS.askFocus : ask !== 'off',
   };
 }
 
@@ -46,6 +50,7 @@ export async function saveSettings(db: Database, next: Settings): Promise<void> 
     keep(RESUME_AGENTS, next.resumeAgents ? 'on' : 'off'),
     keep(TELL_WHEN_NEEDED, next.tellWhenNeeded ? 'on' : 'off'),
     keep(SIDEBAR_WIDTH, String(next.sidebarWidth)),
+    keep(ASK_FOCUS, next.askFocus ? 'on' : 'off'),
   ]);
 }
 

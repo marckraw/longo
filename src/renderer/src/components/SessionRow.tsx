@@ -22,6 +22,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { askToCloseSession, moveSession, renameSession } from '@/lib/actions.ts';
+import { categoryColour, categoryOf } from '@/lib/focus-actions.ts';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store/app-store.ts';
 import { focusTerminal } from '@/terminal/terminal-registry.ts';
@@ -109,6 +110,15 @@ export function SessionRow({ session, index }: SessionRowProps) {
   const renaming = useAppStore((state) => state.renamingId === session.id);
   const setRenaming = useAppStore((state) => state.setRenaming);
 
+  // The colour of the running focus's category, if this session is linked to that focus.
+  const linkedColour = useAppStore((state) => {
+    const { current, categories } = state.focus;
+    if (!current?.links.some((link) => link.sessionId === session.id)) {
+      return null;
+    }
+    return categoryColour(categoryOf(categories, current.categoryId)?.colour);
+  });
+
   const needsYou = status.agent && status.state === 'needs-you';
   const failed = status.state === 'failed';
 
@@ -119,7 +129,7 @@ export function SessionRow({ session, index }: SessionRowProps) {
   };
 
   const rowClass = cn(
-    'flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left outline-none',
+    'relative flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left outline-none',
     'focus-visible:ring-2 focus-visible:ring-focus',
     needsYou
       ? 'bg-state-needs-you-wash'
@@ -156,6 +166,14 @@ export function SessionRow({ session, index }: SessionRowProps) {
           )
         }
       >
+        {linkedColour !== null && (
+          // A short bar at the sidebar's edge: this session is part of the focus.
+          <span
+            className="absolute top-3 bottom-3 -left-1.75 w-0.75 rounded-sm"
+            style={{ background: linkedColour }}
+            data-focus-linked
+          />
+        )}
         <StateMarker state={status.state} agent={status.agent} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           {renaming ? (

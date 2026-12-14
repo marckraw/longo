@@ -1,8 +1,9 @@
 import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, screen, shell } from 'electron';
 import { channels } from '@shared/ipc.ts';
+import { AWAY_GAP_MS, isOver } from '@shared/focus.ts';
 import type { AppCommand, RestoredSessions, SessionScreen, Settings } from '@shared/ipc.ts';
 import { sessionScreensSchema } from '@shared/schemas.ts';
 import { restorePlan, resumeCommand } from '@shared/session-restore.ts';
@@ -13,6 +14,15 @@ import { createAttention } from './attention.ts';
 import { createLinks } from './links/links.ts';
 import { adoptOldData } from './data-folder.ts';
 import { openDatabase } from './db/client.ts';
+import {
+  deleteFocus,
+  loadCategories,
+  loadFocuses,
+  loadFocusSeenAt,
+  saveCategories,
+  saveFocus,
+  saveFocusSeenAt,
+} from './db/focus-repo.ts';
 import { loadGroups, saveGroups } from './db/groups-repo.ts';
 import {
   deleteSavedSession,
@@ -28,6 +38,8 @@ import {
   saveSettings,
   saveWindowBounds,
 } from './db/settings-repo.ts';
+import { createFocusNotices } from './focus-notices.ts';
+import { createFocusStore } from './focus-store.ts';
 import { createGroupsStore } from './groups-store.ts';
 import { currentState, registerIpc } from './ipc.ts';
 import { log } from './logger.ts';
@@ -119,6 +131,11 @@ function isFolder(path: string): boolean {
   }
 }
 
+/** How often the app looks at the running focus: has its time run out, was the app away. */
+const FOCUS_TICK_MS = qaEnabled ? 250 : 2000;
+/** How often the app writes down that it is still running, so a gap can be told later. */
+const SEEN_SAVE_MS = 30_000;
+
 const USUAL_SIZE = { width: 1440, height: 900 };
 const SMALLEST_SIZE = { width: 760, height: 480 };
 /** How long the window has to stay put before its place is written down. */
@@ -184,6 +201,7 @@ function createWindow(
 
 async function start(): Promise<void> {
   log.info('Starting');
+  const startedAt = Date.now();
   const migrations = join(app.getAppPath(), 'drizzle');
   const database = await openDatabase(join(app.getPath('userData'), 'longo.db'), migrations);
 
@@ -215,10 +233,60 @@ async function start(): Promise<void> {
     },
   };
 
+  const focus = createFocusStore({
+    focuses: await loadFocuses(database.db),
+    categories: await loadCategories(database.db),
+    keep: {
+      focus: (kept) => saveFocus(database.db, kept),
+      forget: (id) => deleteFocus(database.db, id),
+      categories: (list) => saveCategories(database.db, list),
+    },
+    onError: (what, error) => log.warn(what, error),
+    startedAt,
+  });
+  // If the app was not running when a focus's time ran out, counting over
+  // stopped where the app left off.
+  const lastSeen = await loadFocusSeenAt(database.db);
+  if (lastSeen !== null && startedAt - lastSeen > AWAY_GAP_MS) {
+    await focus.away(lastSeen, startedAt);
+  }
+
+  /** Brings the window to the front, as clicking a notification should. */
+  const bringForward = (): void => {
+    if (!window || window.isDestroyed()) {
+      return;
+    }
+    if (window.isMinimized()) {
+      window.restore();
+    }
+    if (!hidden) {
+      window.show();
+      window.focus();
+    }
+  };
+  const focusNotices = createFocusNotices({
+    answer: () => {
+      bringForward();
+      send(channels.command, { type: 'focus' } satisfies AppCommand);
+    },
+    quiet: qaEnabled,
+  });
+  const focusParts = {
+    store: focus,
+    notices: focusNotices.shown,
+    clickNotice: focusNotices.click,
+  };
+
   const announce = (): void =>
     send(
       channels.stateChanged,
-      currentState({ sessions, groups, updates: updateParts, settings: settingsParts }),
+      currentState({
+        sessions,
+        groups,
+        updates: updateParts,
+        settings: settingsParts,
+        focus: focusParts,
+      }),
     );
   // Open sessions are kept as they change, so they come back after a restart,
   // a crash included. A failed write costs only that: the session carries on.
@@ -255,6 +323,10 @@ async function start(): Promise<void> {
   // every shell to end. See closeAll for why.
   const endEverything = (): Promise<void> => {
     ending ??= (async () => {
+      clearInterval(focusTimer);
+      await saveFocusSeenAt(database.db, Date.now()).catch((error: unknown) =>
+        log.warn('Could not note when the app quit', error),
+      );
       const screens = await collectScreens();
       if (screens) {
         await keepScreens(screens);
@@ -265,6 +337,50 @@ async function start(): Promise<void> {
     })();
     return ending;
   };
+
+  // The running focus is looked at every couple of seconds, to say that its
+  // time is up. The same clock writes down that the app is still running.
+  let savedSeenAt = 0;
+  const watchFocus = async (): Promise<void> => {
+    const now = Date.now();
+    if (now - savedSeenAt >= SEEN_SAVE_MS) {
+      savedSeenAt = now;
+      await saveFocusSeenAt(database.db, now);
+    }
+    const ended = focus.takeEndNotice(now);
+    if (ended) {
+      focusNotices.show(ended);
+      announce();
+    }
+    const { current } = focus.state();
+    if (current === null || !isOver(current, now)) {
+      // The question has been answered: its notification need not stay.
+      focusNotices.clear();
+    }
+  };
+  const focusTimer = setInterval(() => {
+    if (!ending) {
+      watchFocus().catch((error: unknown) => log.warn('Could not look at the focus', error));
+    }
+  }, FOCUS_TICK_MS);
+
+  // A sleeping Mac is the app being away. macOS says when it sleeps and wakes,
+  // which is surer than reading a jump in the clock.
+  let asleepSince: number | null = null;
+  powerMonitor.on('suspend', () => {
+    asleepSince = Date.now();
+  });
+  powerMonitor.on('resume', () => {
+    const since = asleepSince;
+    asleepSince = null;
+    if (since === null || ending) {
+      return;
+    }
+    focus
+      .away(since, Date.now())
+      .then(announce)
+      .catch((error: unknown) => log.warn('Could not note that the Mac slept', error));
+  });
 
   const updates = startUpdates(announce);
   const updateParts = {
@@ -280,15 +396,7 @@ async function start(): Promise<void> {
     inFront: () => window?.isFocused() === true,
     wanted: () => settings.tellWhenNeeded,
     goTo: (id) => {
-      if (window && !window.isDestroyed()) {
-        if (window.isMinimized()) {
-          window.restore();
-        }
-        if (!hidden) {
-          window.show();
-          window.focus();
-        }
-      }
+      bringForward();
       send(channels.command, { type: 'show-session', id } satisfies AppCommand);
     },
     quiet: qaEnabled,
@@ -331,6 +439,7 @@ async function start(): Promise<void> {
     settings: settingsParts,
     attention,
     links,
+    focus: focusParts,
     restore: {
       take: () => {
         const taken = restored;

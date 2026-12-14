@@ -19,6 +19,12 @@
   --state-failed-wash: #fbe3df;
   --on-focus: #ffffff;
   --on-danger: #ffffff;
+  --category-violet: #6d4fd6;
+  --category-teal: #0b7f80;
+  --category-pink: #b93a86;
+  --category-olive: #667318;
+  --category-copper: #a2542b;
+  --category-slate: #5f6b7a;
 }
 
 .dark {
@@ -40,6 +46,12 @@
   --state-failed-wash: #3a1d1a;
   --on-focus: #0e1420;
   --on-danger: #1f0b08;
+  --category-violet: #a893ff;
+  --category-teal: #4cc9c9;
+  --category-pink: #f08cc4;
+  --category-olive: #b5c45a;
+  --category-copper: #e09a6e;
+  --category-slate: #9aa6b5;
 }
 
 @theme inline {
@@ -61,4 +73,10 @@
   --color-state-failed-wash: var(--state-failed-wash);
   --color-on-focus: var(--on-focus);
   --color-on-danger: var(--on-danger);
+  --color-category-violet: var(--category-violet);
+  --color-category-teal: var(--category-teal);
+  --color-category-pink: var(--category-pink);
+  --color-category-olive: var(--category-olive);
+  --color-category-copper: var(--category-copper);
+  --color-category-slate: var(--category-slate);
 }

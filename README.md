@@ -36,10 +36,10 @@ Other commands:
 
 ```
 src/shared     Types, validation schemas and the pure rules: group names,
-               session state, row labels. Used by both sides, tested alone.
-src/main       The main process: runs the shells (node-pty), keeps the groups and
-               the open sessions (in memory, saved to SQLite through Drizzle),
-               answers the window.
+               session state, row labels, focus. Used by both sides, tested alone.
+src/main       The main process: runs the shells (node-pty), keeps the groups, the
+               open sessions and the focus log (in memory, saved to SQLite
+               through Drizzle), answers the window.
 src/preload    The bridge. It is the whole of what the window can ask for, and it
                checks every answer against its schema.
 src/renderer   The window: React, Tailwind, shadcn components, and one xterm.js
@@ -136,6 +136,48 @@ with what you typed as its name.
 What matches, in what order, and which letters are marked is decided in
 `src/shared/jump.ts`. How recently you were in a session is kept only while the app
 runs.
+
+## Focus
+
+longo. is where several things run at once, so it also keeps hold of the one thing you
+meant to be on. A focus is one thing you have said you are working on, for 15, 25, 45 or
+90 minutes. One runs at a time. It is about you, not about a terminal, and it is never
+called a session.
+
+- **The row at the top of the sidebar** always shows it: what, its category, when it ends
+  and how long is left. With none running it asks, and counts the time without one.
+- **Shift Command F** opens the dialog: a name, a length, a category, and the sessions
+  the focus is linked to. A word that starts with `#` and a letter in the name is a
+  tag, so the number of an issue, `#123`, stays in the name. Linking is
+  optional, so a focus on something outside the terminal is logged all the same. Linked
+  sessions carry a bar in the category's colour at the sidebar's edge.
+- **The app asks by itself** after 15 minutes with no focus. It asks only when you are
+  at it: its window is in front, you have moved the pointer or pressed a key in the last
+  minute, the keys have been still for five seconds, and nothing else is open. Not now,
+  or Esc, puts it off for 15 minutes. Settings has one switch for this, on by default.
+- **When the time runs out** macOS shows a notification and the focus keeps counting,
+  over its time, until you say what happened. Under five minutes over, the extra time is
+  counted and the app asks what is next. Five or more, it first asks whether you were
+  still on it. Neither is asked while you are in another app: the focus counts on until
+  you are back. Counting over stops when the app quits or the Mac sleeps. Starting
+  another focus ends the running one where it is, but not more than five minutes past
+  its end.
+- **The focus log**, Shift Command L, lies over the terminal: the week and its days, one
+  day's focuses split by category, filters for one category and one tag, and Copy day,
+  which puts the day on the clipboard as plain text for a daily.
+- **Categories** have a name and one of six colours, and a focus has one or none.
+  Deleting one keeps its focuses and can be undone. **Tags** are free: any number on a
+  focus, and a tag exists for as long as some focus has it.
+
+The rules are pure and tested alone: `src/shared/focus.ts` for the clock, the row's
+words and when to ask, `src/shared/focus-log.ts` for the days, weeks and sums. The main
+process keeps every focus (`src/main/focus-store.ts`, saved through
+`src/main/db/focus-repo.ts`) and tells macOS when the time is up
+(`src/main/focus-notices.ts`). The window decides when to open a dialog
+(`src/renderer/src/lib/focus-actions.ts`).
+
+A QA run cannot wait three quarters of an hour, so it makes the focus clock later
+(`qaTools.ageFocus`), and reads the notifications the app would have shown.
 
 ## Restoring sessions
 
@@ -255,3 +297,5 @@ sessions themselves come back. An update you ignore is installed the next time y
 - Closing a shell that is running something, such as a dev server, does not ask first.
 - The terminal's 16 colours are a first pass, not designed.
 - An app icon. The build uses Electron's default one.
+- Focus shows only inside the window. There is no menu bar item for it.
+- Tags cannot be renamed or merged, and a session cannot have one.

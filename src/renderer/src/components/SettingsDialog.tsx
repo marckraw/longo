@@ -90,6 +90,23 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           </p>
         </section>
 
+        <section className="flex flex-col gap-1.5" aria-labelledby="settings-focus">
+          <h3 id="settings-focus" className="text-xs font-medium text-ink-muted">
+            Focus
+          </h3>
+          <ul className="flex flex-col rounded-lg border border-line bg-surface-terminal p-1">
+            <SettingRow
+              name="Ask what I am focusing on"
+              does="After 15 minutes with no focus, longo. asks. Not now puts it off for another 15."
+              on={settings.askFocus}
+              onChange={(askFocus) => change({ askFocus })}
+            />
+          </ul>
+          <p className="text-xs font-medium text-ink-faint">
+            The row at the top of the sidebar stays either way.
+          </p>
+        </section>
+
         <div className="flex justify-end">
           <Button type="button" autoFocus onClick={onClose} className="h-9 rounded-md px-4">
             Done

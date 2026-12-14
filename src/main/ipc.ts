@@ -5,9 +5,11 @@ import { homedir } from 'node:os';
 import { ipcMain } from 'electron';
 import { channels } from '@shared/ipc.ts';
 import type { Waiting } from '@shared/attention.ts';
+import type { Focus } from '@shared/focus.ts';
 import type {
   AppState,
   Attention,
+  FocusNotices,
   GroupInput,
   GroupSaveResult,
   RestoredSessions,
@@ -15,8 +17,15 @@ import type {
   Settings,
 } from '@shared/ipc.ts';
 import {
+  categoryInputSchema,
   deletedGroupSchema,
   flagSchema,
+  focusCategorySchema,
+  focusEditSchema,
+  focusFinishSchema,
+  focusInputSchema,
+  focusSchema,
+  numberSchema,
   linkSchema,
   groupIdOrNullSchema,
   groupInputSchema,
@@ -32,6 +41,7 @@ import {
   textSchema,
 } from '@shared/schemas.ts';
 import type { DeletedGroup, GroupId, SessionId } from '@shared/types.ts';
+import type { FocusStore } from './focus-store.ts';
 import type { GroupsStore } from './groups-store.ts';
 import type { Links } from './links/links.ts';
 import type { SessionManager } from './sessions/session-manager.ts';
@@ -48,6 +58,13 @@ export interface IpcParts {
     click: (id: SessionId) => void;
   };
   links: Links;
+  focus: {
+    store: FocusStore;
+    /** The notifications shown when a focus's time ran out, for QA runs */
+    notices: () => FocusNotices;
+    /** Does what clicking such a notification does */
+    clickNotice: () => void;
+  };
   settings: {
     get: () => Settings;
     set: (settings: Settings) => Promise<void>;
@@ -66,7 +83,7 @@ export interface IpcParts {
 }
 
 export function currentState(
-  parts: Pick<IpcParts, 'sessions' | 'groups' | 'updates' | 'settings'>,
+  parts: Pick<IpcParts, 'sessions' | 'groups' | 'updates' | 'settings' | 'focus'>,
 ): AppState {
   return {
     sessions: parts.sessions.list(),
@@ -75,6 +92,7 @@ export function currentState(
     home: homedir(),
     updateReady: parts.updates.ready(),
     settings: parts.settings.get(),
+    focus: parts.focus.store.state(),
   };
 }
 
@@ -194,6 +212,77 @@ export function registerIpc(parts: IpcParts): void {
   ipcMain.handle(channels.settingsSet, async (_event, settings: unknown) => {
     await parts.settings.set(settingsSchema.parse(settings));
     announce();
+  });
+
+  const focus = parts.focus.store;
+  ipcMain.handle(channels.focusStart, async (_event, input: unknown) => {
+    const result = await focus.start(focusInputSchema.parse(input), Date.now());
+    announce();
+    return result;
+  });
+  ipcMain.handle(channels.focusEdit, async (_event, id: unknown, edit: unknown) => {
+    const result = await focus.edit(textSchema.parse(id), focusEditSchema.parse(edit));
+    announce();
+    return result;
+  });
+  ipcMain.handle(channels.focusAddMinutes, async () => {
+    await focus.addMinutes(Date.now());
+    announce();
+  });
+  ipcMain.handle(channels.focusFinish, async (_event, how: unknown) => {
+    await focus.finish(focusFinishSchema.parse(how), Date.now());
+    announce();
+  });
+  ipcMain.handle(channels.focusLog, () => focus.log());
+  ipcMain.handle(channels.focusRemove, async (_event, id: unknown): Promise<Focus> => {
+    const removed = await focus.remove(textSchema.parse(id));
+    if (!removed) {
+      throw new Error('That focus is no longer in the log');
+    }
+    announce();
+    return removed;
+  });
+  ipcMain.handle(channels.focusRestore, async (_event, value: unknown) => {
+    await focus.restore(focusSchema.parse(value));
+    announce();
+  });
+  ipcMain.handle(channels.categoryCreate, async (_event, input: unknown) => {
+    const result = await focus.createCategory(categoryInputSchema.parse(input));
+    announce();
+    return result;
+  });
+  ipcMain.handle(channels.categoryUpdate, async (_event, id: unknown, input: unknown) => {
+    const result = await focus.updateCategory(
+      textSchema.parse(id),
+      categoryInputSchema.parse(input),
+    );
+    announce();
+    return result;
+  });
+  ipcMain.handle(channels.categoryRemove, async (_event, id: unknown) => {
+    const removed = await focus.removeCategory(textSchema.parse(id));
+    if (!removed) {
+      throw new Error('That category no longer exists');
+    }
+    announce();
+    return removed;
+  });
+  ipcMain.handle(channels.categoryRestore, async (_event, value: unknown) => {
+    const restored = await focus.restoreCategory(focusCategorySchema.parse(value));
+    announce();
+    return restored;
+  });
+  ipcMain.handle(channels.qaAgeFocus, async (_event, ms: unknown) => {
+    if (parts.qa.enabled) {
+      await focus.age(numberSchema.parse(ms));
+      announce();
+    }
+  });
+  ipcMain.handle(channels.qaFocusNotices, () => parts.focus.notices());
+  ipcMain.handle(channels.qaClickFocusNotice, () => {
+    if (parts.qa.enabled) {
+      parts.focus.clickNotice();
+    }
   });
 
   ipcMain.handle(channels.updateInstall, () => parts.updates.install());

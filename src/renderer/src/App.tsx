@@ -1,7 +1,11 @@
 import { useEffect } from 'react';
 import type { AppCommand } from '@shared/ipc.ts';
+import { CategoriesDialog } from '@/components/CategoriesDialog.tsx';
 import { CloseAllDialog } from '@/components/CloseAllDialog.tsx';
 import { CloseSessionDialog } from '@/components/CloseSessionDialog.tsx';
+import { FocusDialog } from '@/components/FocusDialog.tsx';
+import { FocusLog } from '@/components/FocusLog.tsx';
+import { FocusOverDialog } from '@/components/FocusOverDialog.tsx';
 import { GroupDialog } from '@/components/GroupDialog.tsx';
 import { JumpDialog } from '@/components/JumpDialog.tsx';
 import { SettingsDialog } from '@/components/SettingsDialog.tsx';
@@ -10,6 +14,7 @@ import { Sidebar } from '@/components/Sidebar.tsx';
 import { TerminalPane } from '@/components/TerminalPane.tsx';
 import { Toaster } from '@/components/ui/sonner';
 import { askToCloseSession, jumpTo, newSession } from '@/lib/actions.ts';
+import { askIfDue, closeFocusLog, openFocus, toggleFocusLog } from '@/lib/focus-actions.ts';
 import { orderedSessions, useAppStore } from '@/store/app-store.ts';
 import { focusTerminal } from '@/terminal/terminal-registry.ts';
 
@@ -36,7 +41,22 @@ function runCommand(command: AppCommand): void {
         state.openDialog({ kind: 'jump' });
       }
       return;
+    case 'focus':
+      // With one of its dialogs already open, there is nothing more to open.
+      if (state.dialog?.kind === 'focus' || state.dialog?.kind === 'focus-over') {
+        return;
+      }
+      void openFocus();
+      return;
+    case 'focus-log':
+      toggleFocusLog();
+      return;
     case 'close-session':
+      // With the focus log open, Command W closes what you are looking at: the log.
+      if (state.view === 'focus-log') {
+        closeFocusLog();
+        return;
+      }
       if (state.selectedId) {
         void askToCloseSession(state.selectedId);
       }
@@ -62,11 +82,14 @@ function Dialogs() {
   const dialog = useAppStore((state) => state.dialog);
   const groups = useAppStore((state) => state.groups);
   const sessions = useAppStore((state) => state.sessions);
+  const focus = useAppStore((state) => state.focus);
+  const focusLog = useAppStore((state) => state.focusLog);
   const openDialog = useAppStore((state) => state.openDialog);
   const close = (): void => {
     openDialog(null);
-    const { selectedId } = useAppStore.getState();
-    if (selectedId) {
+    const { selectedId, view } = useAppStore.getState();
+    // With the focus log over the terminal, the keys stay with the log.
+    if (selectedId && view === 'terminal') {
       focusTerminal(selectedId);
     }
   };
@@ -82,6 +105,33 @@ function Dialogs() {
   }
   if (dialog.kind === 'jump') {
     return <JumpDialog onClose={close} />;
+  }
+  if (dialog.kind === 'focus') {
+    return (
+      <FocusDialog
+        // A focus that has just ended fills the dialog in afresh.
+        key={dialog.ended ? `after ${dialog.ended.name}` : 'new'}
+        asked={dialog.asked}
+        ended={dialog.ended}
+        editing={null}
+        onClose={close}
+      />
+    );
+  }
+  if (dialog.kind === 'edit-focus') {
+    const editing =
+      focus.current?.id === dialog.focusId
+        ? focus.current
+        : focusLog.find((candidate) => candidate.id === dialog.focusId);
+    return editing ? (
+      <FocusDialog key={editing.id} asked={false} ended={null} editing={editing} onClose={close} />
+    ) : null;
+  }
+  if (dialog.kind === 'focus-over') {
+    return focus.current ? <FocusOverDialog focus={focus.current} onClose={close} /> : null;
+  }
+  if (dialog.kind === 'categories') {
+    return <CategoriesDialog onClose={close} />;
   }
   if (dialog.kind === 'close-session') {
     const session = sessions.find((candidate) => candidate.id === dialog.sessionId);
@@ -102,19 +152,28 @@ function Dialogs() {
 
 export function App() {
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
+  const view = useAppStore((state) => state.view);
 
   useEffect(() => window.api.commands.onCommand(runCommand), []);
 
-  // One clock for every row, so "Working, 2 min" keeps counting.
+  // One clock for every row, so "Working, 2 min" keeps counting. The same
+  // clock decides when to ask what you are focusing on.
   useEffect(() => {
-    const timer = window.setInterval(() => useAppStore.getState().tick(Date.now()), 1000);
+    const timer = window.setInterval(() => {
+      useAppStore.getState().tick(Date.now());
+      askIfDue();
+    }, 1000);
     return () => window.clearInterval(timer);
   }, []);
 
   return (
     <div className="relative flex h-full">
       {sidebarOpen && <Sidebar />}
-      <TerminalPane />
+      {/* The focus log lies over the terminal, which keeps its size and keeps running. */}
+      <div className="relative flex min-w-0 flex-1">
+        <TerminalPane />
+        {view === 'focus-log' && <FocusLog />}
+      </div>
       {sidebarOpen && <SidebarEdge />}
       <Dialogs />
       <Toaster />

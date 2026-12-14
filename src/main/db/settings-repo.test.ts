@@ -51,7 +51,12 @@ describe('settings in the database', () => {
   });
 
   it('is not disturbed by the other things the app remembers', async () => {
-    const chosen = { resumeAgents: false, tellWhenNeeded: false, sidebarWidth: 260 };
+    const chosen = {
+      resumeAgents: false,
+      tellWhenNeeded: false,
+      sidebarWidth: 260,
+      askFocus: false,
+    };
     await saveSettings(open.db, chosen);
     await saveSelectedSession(open.db, 'a');
     await saveWindowBounds(open.db, { x: 1, y: 2, width: 900, height: 600 });

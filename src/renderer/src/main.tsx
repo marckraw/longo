@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { waitingSessions } from '@shared/attention.ts';
 import { addressSide } from '@shared/links.ts';
 import { App } from './App.tsx';
+import { noteActivity, noteKey, refreshFocusLog } from './lib/focus-actions.ts';
 import { useAppStore } from './store/app-store.ts';
 import {
   connectTerminals,
@@ -105,6 +106,19 @@ async function start(): Promise<void> {
       void window.api.sessions.saveScreens(screens);
     }
   }, SAVE_SCREENS_MS);
+
+  // The app never opens a dialog while you are typing, so it needs to know when you last did.
+  window.addEventListener('keydown', noteKey, true);
+  // Nor while you are away: it waits until you have moved the pointer or pressed a key here.
+  for (const moved of ['mousemove', 'mousedown', 'wheel'] as const) {
+    window.addEventListener(moved, noteActivity, { capture: true, passive: true });
+  }
+  // The focus log is read again whenever the main process says it changed.
+  store.subscribe((state, before) => {
+    if (state.focus.version !== before.focus.version) {
+      void refreshFocusLog();
+    }
+  });
 
   window.api.sessions.onData(writeToTerminal);
   window.api.state.onChange((state) => {
