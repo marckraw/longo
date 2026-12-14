@@ -116,7 +116,7 @@ A name you typed for a session. It stays, whatever the session goes on to do, un
 The second line of a row: what the session is doing right now, in a few words ("Editing src/App.tsx, 2 min").
 
 **Marker**
-The small shape at the start of a row that shows the session's state. Each state has its own shape as well as its own colour.
+The small shape at the start of a row. Its shape says what runs in the session: an agent's own mark (Claude Code, Codex, Gemini, Antigravity, or a robot for an agent with none), a triangle for a command you ran, a chevron for a shell at its prompt. For an agent its colour says how it is going, and it breathes while the agent works. The same marker sits before the session's name in the pane bar and in Jump.
 
 **Pane**
 The area of the window that shows one session's screen. There is one pane, or two with a split. The pane you are in takes what you type; the other is dimmed, unless its session needs you.

@@ -2,6 +2,13 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.7.0
+
+- **See which agent runs where.** The marker at the start of a row is now the agent's own mark: Claude Code, Codex, Gemini or Antigravity, and a robot for any other agent. Its colour says how the agent is going, as before: working, needs you, done or failed.
+- **A command you ran has its own marker.** A session running a dev server or caffeinate shows a triangle while it runs, and a shell waiting at its prompt keeps the chevron. If you named the session, its second line says the command.
+- **The same mark is in the pane bar and in Command K**, so two agents in a split say which is which.
+- **More agents are recognised.** Antigravity sessions were shown as a plain command, and an agent started through node or python, as Gemini and aider are, was named after node or python. Both are fixed. A session running `pnpm dev` is now called pnpm, not node.
+
 ## 0.6.0
 
 - **Two sessions on screen at once.** Command D starts a session to the right of the one you are in, and Shift Command D under it, in the same folder and group. An agent and the command you run yourself, or two agents, now fit in one window.

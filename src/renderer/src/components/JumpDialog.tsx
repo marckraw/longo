@@ -1,6 +1,7 @@
 import { Plus, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { rowMark } from '@shared/agents.ts';
 import { jumpList } from '@shared/jump.ts';
 import type { JumpRow, JumpSession, Marked } from '@shared/jump.ts';
 import { sessionDetail, sessionName, shortFolder } from '@shared/session-labels.ts';
@@ -75,6 +76,8 @@ function Option({ id, chosen, onChoose, onTake, children }: OptionProps) {
 }
 
 const LIST_ID = 'jump-list';
+/** What a row is marked as if its session has just gone: a shell. */
+const NO_PROGRAM = { foreground: '', shellName: '' };
 const optionId = (index: number): string => `jump-option-${index}`;
 
 /** Command K: type a few letters of a session and go to it. */
@@ -94,6 +97,7 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
 
   const splits = useAppStore((state) => state.splits);
   const ordered = orderedSessions(sessions, groups, splits);
+  const byId = new Map(ordered.map((session) => [session.id, session]));
   const statusOf = (id: SessionId) => statuses[id] ?? initialStatus(0);
   const listed: Array<JumpSession> = ordered.map((session) => {
     const status = statusOf(session.id);
@@ -254,7 +258,10 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
                       onChoose={() => setChosen(mine)}
                       onTake={() => take(row, replaces ? 'here' : 'go')}
                     >
-                      <StateMarker state={status.state} agent={status.agent} />
+                      <StateMarker
+                        state={status.state}
+                        mark={rowMark(byId.get(row.id) ?? NO_PROGRAM, status.agent)}
+                      />
                       <span
                         className="max-w-[45%] shrink-0 truncate text-sm font-semibold"
                         data-jump-name

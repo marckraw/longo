@@ -499,5 +499,7 @@ describe('isAgentProgram', () => {
     expect(isAgentProgram('claude')).toBe(true);
     expect(isAgentProgram('Codex')).toBe(true);
     expect(isAgentProgram('zsh')).toBe(false);
+    // Antigravity is started as agy.
+    expect(isAgentProgram('agy')).toBe(true);
   });
 });

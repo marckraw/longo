@@ -71,6 +71,18 @@ describe('sessionDetail', () => {
     expect(sessionDetail({ ...shell, foreground: 'npm' }, initialStatus(0), 0, home)).toBe(
       'Running in ~/Downloads',
     );
+    // Once you have named the session, the name no longer says what runs in it.
+    expect(
+      sessionDetail(
+        { ...shell, foreground: 'caffeinate', givenName: 'Keep the Mac awake' },
+        initialStatus(0),
+        0,
+        home,
+      ),
+    ).toBe('Running caffeinate in ~/Downloads');
+    expect(
+      sessionDetail({ ...shell, givenName: 'Keep the Mac awake' }, initialStatus(0), 0, home),
+    ).toBe('Idle in ~/Downloads');
   });
 
   it('describes each agent state', () => {

@@ -85,6 +85,12 @@ e2e            Playwright tests that start the real app.
 - **Session state** (working, needs you, done) is worked out in `src/shared/session-state.ts`
   from what a terminal can see: which program is in the foreground, whether it is
   printing, and whether it sent a notification.
+- **The marker** at the start of a row says what runs in the session and how it is
+  going. An agent has its own mark, in the colour of its state; a command you ran has a
+  triangle; a shell at its prompt has a chevron. Which program is an agent is one list,
+  in `src/shared/agents.ts`. A program is known by the name it was started as, and one
+  that only runs a script, as node runs gemini, by the script's name
+  (`commandName` in `src/shared/running-command.ts`).
 
 ## QA
 

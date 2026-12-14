@@ -8,6 +8,7 @@ import {
   Rows2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { rowMark } from '@shared/agents.ts';
 import { canOpenLink, shortAddress } from '@shared/links.ts';
 import type { Browser } from '@shared/links.ts';
 import { sessionName, shortFolder } from '@shared/session-labels.ts';
@@ -48,6 +49,7 @@ import {
   terminalSelection,
 } from '@/terminal/terminal-registry.ts';
 import { SplitLine } from './SplitLine.tsx';
+import { StateMarker } from './StateMarker.tsx';
 import { ToolkitButton } from './ToolkitButton.tsx';
 import { ToolkitPanel } from './ToolkitPanel.tsx';
 
@@ -192,6 +194,11 @@ function PaneBar({ sessionId, side, active, way, single, alone }: PaneProps) {
       )}
       {session && (
         <>
+          {/* The same mark as the session's row, so two agents in a split say which is which. */}
+          <StateMarker
+            state={(status ?? initialStatus(0)).state}
+            mark={rowMark(session, status?.agent === true)}
+          />
           <button
             type="button"
             title="Show another session here (⌘K)"

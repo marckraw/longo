@@ -5,7 +5,7 @@
 import { execFile } from 'node:child_process';
 import { basename } from 'node:path';
 import { promisify } from 'node:util';
-import { programOf } from '@shared/running-command.ts';
+import { commandName } from '@shared/running-command.ts';
 
 const run = promisify(execFile);
 
@@ -97,7 +97,8 @@ export function foregroundProcessOf(
   return {
     pid: leader.pid,
     // A path with a space in it, as under "Application Support", is still one program.
-    name: executable === '' ? programName(commandLine) : programOf({ executable, commandLine }),
+    // And a program that only runs a script goes by the script's name: node running gemini is gemini.
+    name: executable === '' ? programName(commandLine) : commandName({ executable, commandLine }),
     executable,
     commandLine,
   };

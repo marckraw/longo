@@ -18,6 +18,8 @@ export type SessionState = 'idle' | 'working' | 'needs-you' | 'background' | 'do
 
 export type TitleActivity = 'working' | 'waiting';
 
+import { agentOf } from './agents.ts';
+
 /**
  * What an agent's own record says it is doing: in a turn or otherwise occupied,
  * at rest, or at rest with a command it started still running.
@@ -68,8 +70,6 @@ export type SessionSignal =
   /** Time passed */
   | { type: 'tick' };
 
-const AGENT_PROGRAMS = new Set(['claude', 'codex', 'gemini', 'opencode', 'aider', 'amp', 'goose']);
-
 /** Output this soon after a keypress is the echo of your typing, not the agent working. */
 const ECHO_WINDOW_MS = 500;
 /** An agent that has printed nothing for this long has stopped working. */
@@ -86,7 +86,7 @@ const RECORD_WAIT_MS = 3000;
 export const STOPPED_MESSAGE = 'Stopped while it was working';
 
 export function isAgentProgram(foreground: string): boolean {
-  return AGENT_PROGRAMS.has(foreground.toLocaleLowerCase());
+  return agentOf(foreground) !== null;
 }
 
 export function initialStatus(now: number): SessionStatus {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitToType, programOf, shellWord, typedCommand } from './running-command.ts';
+import { commandName, fitToType, programOf, shellWord, typedCommand } from './running-command.ts';
 
 const FNM = '/Users/me/Library/Application Support/fnm/node-versions/v24/installation';
 const files = new Set([
@@ -31,6 +31,41 @@ describe('the name of a program', () => {
     expect(programOf({ executable: '/bin/bash', commandLine: 'claude /tmp/fake.sh' })).toBe(
       'claude',
     );
+  });
+});
+
+/** The name a program goes by, given how it was started and the rest of its command line. */
+const run = (executable: string, rest: string): string =>
+  commandName({ executable, commandLine: `${executable} ${rest}`.trim() });
+
+describe('the name a program goes by', () => {
+  it('is its own name when it is not running a script', () => {
+    expect(run('claude', '--resume abc')).toBe('claude');
+    expect(run('/usr/bin/ssh', 'host')).toBe('ssh');
+    expect(run('-zsh', '')).toBe('zsh');
+  });
+
+  it('is the script, when node or python runs a command of its own', () => {
+    expect(run('node', '/opt/homebrew/bin/gemini --yolo')).toBe('gemini');
+    expect(
+      run(
+        '/Users/me/.pyenv/versions/3.12/bin/python3.12',
+        '/Users/me/.pyenv/versions/3.12/bin/aider',
+      ),
+    ).toBe('aider');
+    expect(run('node', '--no-warnings /opt/homebrew/bin/gemini')).toBe('gemini');
+  });
+
+  it('finds the script under a folder with a space in its name', () => {
+    expect(run(`${FNM}/bin/node`, `${FNM}/bin/gemini -p hello`)).toBe('gemini');
+    expect(run('node', `${FNM}/lib/node_modules/pnpm/bin/pnpm.cjs dev`)).toBe('pnpm');
+  });
+
+  it('stays the interpreter for a script of your own, whatever its arguments', () => {
+    expect(run('node', 'server.js')).toBe('node');
+    expect(run('node', '/Users/me/app/server.js /usr/bin/env')).toBe('node');
+    expect(run('python3', '-c print(1)')).toBe('python3');
+    expect(run('node', '')).toBe('node');
   });
 });
 

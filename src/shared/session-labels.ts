@@ -59,7 +59,13 @@ export function sessionDetail(
     return status.message === '' ? `Stopped ${duration(elapsed)} ago` : status.message;
   }
   if (!status.agent) {
-    return info.foreground === info.shellName ? `Idle in ${folder}` : `Running in ${folder}`;
+    if (info.foreground === info.shellName) {
+      return `Idle in ${folder}`;
+    }
+    // A session you named no longer says what it runs in its name, so its detail does.
+    return info.givenName === null
+      ? `Running in ${folder}`
+      : `Running ${info.foreground} in ${folder}`;
   }
   switch (status.state) {
     case 'working':

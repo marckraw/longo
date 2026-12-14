@@ -25,7 +25,8 @@ test('a session can be given a name, which stays, and can go back to automatic',
     // The name stays when the session goes on to run something else.
     await page.keyboard.type('sleep 4');
     await page.keyboard.press('Enter');
-    await expect(row).toContainText('Running in');
+    // Its name no longer says what it runs, so its detail does.
+    await expect(row).toContainText('Running sleep in');
     await expect(name).toHaveText('Backpack release');
 
     // By double-click, and Esc leaves the name as it was.

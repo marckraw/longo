@@ -36,6 +36,30 @@ export function programOf({ executable, commandLine }: ForegroundProgram): strin
   return lastPart(known ? executable : first).replace(/^-/, '');
 }
 
+/**
+ * A script that is a command of its own, at the start of what follows an
+ * interpreter on a command line: a file in a bin folder, after any options.
+ * Its path may have spaces in it, as under "Application Support", but a space
+ * followed by a slash, a dot, a tilde or a dash starts the next word.
+ */
+const BIN_SCRIPT = /^(?:-\S+\s+)*(?:(?! [/.~-]).)*?\/\.?bin\/(?<name>[^/\s]+)(?:\s|$)/;
+
+/**
+ * The name a program goes by. A program that only runs a script goes by the
+ * script's name when that is a command of its own: node running gemini is
+ * gemini, python running aider is aider, node running pnpm is pnpm. A script
+ * of your own, run by an interpreter, leaves the interpreter's name.
+ */
+export function commandName(program: ForegroundProgram): string {
+  const name = programOf(program);
+  const { executable, commandLine } = program;
+  if (!RUNNERS.test(name) || !commandLine.startsWith(executable)) {
+    return name;
+  }
+  const script = BIN_SCRIPT.exec(commandLine.slice(executable.length).trim())?.groups?.['name'];
+  return script === undefined ? name : script.replace(/\.[cm]?js$/, '');
+}
+
 /** A word as it has to be typed into a shell to mean itself. */
 export function shellWord(word: string): string {
   return /^[\w./~@%+,:=-]+$/.test(word) ? word : `'${word.replaceAll("'", String.raw`'\''`)}'`;

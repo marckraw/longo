@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
+import { rowMark } from '@shared/agents.ts';
 import {
   automaticSessionName,
   SESSION_NAME_MAX,
@@ -194,7 +195,7 @@ export function SessionRow({ session, index }: SessionRowProps) {
             data-focus-linked
           />
         )}
-        <StateMarker state={status.state} agent={status.agent} />
+        <StateMarker state={status.state} mark={rowMark(session, status.agent)} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           {renaming ? (
             <NameField session={session} automaticName={automaticSessionName(session, status)} />
