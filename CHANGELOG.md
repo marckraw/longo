@@ -2,6 +2,17 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.6.0
+
+- **Two sessions on screen at once.** Command D starts a session to the right of the one you are in, and Shift Command D under it, in the same folder and group. An agent and the command you run yourself, or two agents, now fit in one window.
+- **A split is a pair, and every project can have one.** The two sessions stay together: go to either of them and both panes come back, laid out as you left them. Switching from one project's agent to another's switches the whole screen, not one pane.
+- **Any session you already have can be paired.** A row's menu has Open beside and Open below, and Unpair ends a pair. The sidebar lists a pair's two rows together in one thin box, so you can see which goes with which.
+- **A pair lives in one group.** Pairing a session from another group brings it to yours, and moving one session of a pair moves the other with it.
+- **Only you change who is in a pair.** Going to a session never takes a pair apart. Option Return in Command K puts a session in the other pane, and clicking a pane's name opens Jump to put another session in that pane.
+- **Move, turn, resize, show alone.** Option Command and an arrow moves between the panes. A button turns side by side into stacked and back. Drag the line between the panes, and double-click it to make them even. Shift Command Return shows only the pane you are in, and both again.
+- **It folds when there is no room.** A pane is never under 80 columns wide or 10 rows tall. In a window too small for two, the split shows one pane at a time, with a switch in the pane bar.
+- **Pairs come back after a restart**, each with the line where you left it.
+
 ## 0.5.1
 
 0.5.0 was tagged but never published: one of its new tests expected the shell to be zsh, and GitHub's Mac starts bash. What it would have brought is here.

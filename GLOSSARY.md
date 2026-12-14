@@ -119,10 +119,19 @@ The second line of a row: what the session is doing right now, in a few words ("
 The small shape at the start of a row that shows the session's state. Each state has its own shape as well as its own colour.
 
 **Pane**
-The area of the window that shows one session's screen. The first draft shows a single pane.
+The area of the window that shows one session's screen. There is one pane, or two with a split. The pane you are in takes what you type; the other is dimmed, unless its session needs you.
+
+**Split**
+Two panes on screen at once, side by side or one above the other, showing a pair.
+
+**Pair**
+Two sessions that are shown together. The pair belongs to the two sessions, not to the window: going to either shows both, and each pair keeps its own layout. A session is in one pair at most. A pair lives in one group, or in none: pairing a session from elsewhere brings it over, and moving one moves the other. In the sidebar its two rows are listed together in one thin box, which is the only sign of a pair. Going somewhere never changes a pair. Unpair ends it.
+
+**Folded**
+What a split is when the window has no room for both panes: one pane at a time, with a switch in the pane bar. Show alone does the same on purpose. A pane is never narrower than 80 columns or shorter than 10 rows.
 
 **Pane bar**
-The strip above a pane that says which session it shows and that session's current folder.
+The strip above a pane that says which session it shows and that session's current folder. Its right end holds the split's buttons, and clicking the session's name opens Jump for that pane.
 
 **Landscape**
 The toolkits of every agent in one folder, side by side, by where each thing comes from. Shift Command I opens it in place of the pane.
@@ -186,7 +195,6 @@ A message a program sends to the terminal that is not text to display, such as a
 
 ## Not decided yet
 
-- **Splits.** The first draft has split buttons in the pane bar, but a session is defined as one row. If two sessions are shown side by side, is that still two rows, or does a row become a layout of several sessions?
 - **When Done clears.** Does a session stay Done until you look at it, until you type in it, or for a fixed time?
 - **Where ungrouped sessions sit.** The design draft lists them first, under no heading.
 - **Order.** Are groups, and the sessions inside one, kept in the order you made them, or can you rearrange them by hand?

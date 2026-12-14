@@ -5,9 +5,11 @@ import { jumpList } from '@shared/jump.ts';
 import type { JumpRow, JumpSession, Marked } from '@shared/jump.ts';
 import { sessionDetail, sessionName, shortFolder } from '@shared/session-labels.ts';
 import { initialStatus } from '@shared/session-state.ts';
+import { otherSession, paneName, paneOf, shownSplit } from '@shared/split.ts';
 import type { SessionId } from '@shared/types.ts';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { jumpTo, startNamedSession } from '@/lib/actions.ts';
+import type { JumpHow } from '@/lib/actions.ts';
 import { cn } from '@/lib/utils';
 import { orderedSessions, useAppStore } from '@/store/app-store.ts';
 import { StateMarker } from './StateMarker.tsx';
@@ -76,19 +78,22 @@ const LIST_ID = 'jump-list';
 const optionId = (index: number): string => `jump-option-${index}`;
 
 /** Command K: type a few letters of a session and go to it. */
-export function JumpDialog({ onClose }: { onClose: () => void }) {
+export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose: () => void }) {
   const sessions = useAppStore((state) => state.sessions);
   const groups = useAppStore((state) => state.groups);
   const statuses = useAppStore((state) => state.statuses);
   const seenAt = useAppStore((state) => state.seenAt);
   const selectedId = useAppStore((state) => state.selectedId);
+  const split = useAppStore(shownSplit);
+  const besideId = useAppStore((state) => otherSession(state));
   const now = useAppStore((state) => state.now);
   const home = useAppStore((state) => state.home);
 
   const [typed, setTyped] = useState('');
   const [chosen, setChosen] = useState(0);
 
-  const ordered = orderedSessions(sessions, groups);
+  const splits = useAppStore((state) => state.splits);
+  const ordered = orderedSessions(sessions, groups, splits);
   const statusOf = (id: SessionId) => statuses[id] ?? initialStatus(0);
   const listed: Array<JumpSession> = ordered.map((session) => {
     const status = statusOf(session.id);
@@ -111,9 +116,21 @@ export function JumpDialog({ onClose }: { onClose: () => void }) {
   const count = rows.length === 0 ? 1 : rows.length;
   const at = Math.min(chosen, count - 1);
 
-  const take = (row: JumpRow | undefined): void => {
+  // Return goes to the session, and its pair comes with it. Opened from a
+  // pane's name, Return puts it in that pane instead. Option Return puts it in
+  // the other pane, or with one pane makes the second.
+  const mine = paneOf(split, selectedId);
+  const here = split !== null && mine !== null ? paneName(split.way, mine) : null;
+  const there =
+    split !== null && mine !== null
+      ? paneName(split.way, mine === 'first' ? 'second' : 'first')
+      : null;
+
+  const replaces = intoPane && here !== null;
+
+  const take = (row: JumpRow | undefined, how: JumpHow): void => {
     if (row) {
-      void jumpTo(row.id);
+      void jumpTo(row.id, how);
     } else if (name !== '') {
       void startNamedSession(name);
     }
@@ -127,7 +144,9 @@ export function JumpDialog({ onClose }: { onClose: () => void }) {
       setChosen((at + (event.key === 'ArrowDown' ? 1 : count - 1)) % count);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      take(rows[at]);
+      // Option: next to the pane you are in. With Shift as well, under it.
+      const nextTo = split?.way ?? (event.shiftKey ? 'below' : 'beside');
+      take(rows[at], event.altKey ? nextTo : replaces ? 'here' : 'go');
     }
   };
 
@@ -192,7 +211,7 @@ export function JumpDialog({ onClose }: { onClose: () => void }) {
                 id={optionId(0)}
                 chosen
                 onChoose={() => setChosen(0)}
-                onTake={() => take(undefined)}
+                onTake={() => take(undefined, 'go')}
               >
                 <span className="flex h-5 w-4 shrink-0 items-center justify-center">
                   <Plus className="size-4 text-ink-muted" />
@@ -233,7 +252,7 @@ export function JumpDialog({ onClose }: { onClose: () => void }) {
                       id={optionId(mine)}
                       chosen={mine === at}
                       onChoose={() => setChosen(mine)}
-                      onTake={() => take(row)}
+                      onTake={() => take(row, replaces ? 'here' : 'go')}
                     >
                       <StateMarker state={status.state} agent={status.agent} />
                       <span
@@ -257,6 +276,13 @@ export function JumpDialog({ onClose }: { onClose: () => void }) {
                         <span className="shrink-0 text-xs font-medium text-ink-faint">
                           You are here
                         </span>
+                      ) : row.id === besideId && there !== null ? (
+                        <span
+                          className="shrink-0 text-xs font-medium text-ink-faint"
+                          data-jump-beside
+                        >
+                          In the {there} pane
+                        </span>
                       ) : (
                         row.group && (
                           <span
@@ -276,9 +302,23 @@ export function JumpDialog({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
 
-        <div className="flex items-center gap-4 border-t border-line px-4 py-2">
+        <div className="flex items-center gap-4 border-t border-line px-4 py-2" data-jump-foot>
           {rows.length > 0 && <Hint>↑↓ to move</Hint>}
-          <Hint>{rows.length > 0 ? '↵ to jump' : '↵ to start it'}</Hint>
+          {rows.length === 0 ? (
+            <Hint>↵ to start it</Hint>
+          ) : here === null || there === null ? (
+            <>
+              <Hint>↵ to jump</Hint>
+              <Hint>⌥↵ beside</Hint>
+              <Hint>⇧⌥↵ below</Hint>
+            </>
+          ) : (
+            // Which pane the choice lands in, so replacing a pane is never a guess.
+            <>
+              <Hint>{replaces ? `↵ to show in the ${here} pane` : '↵ to jump'}</Hint>
+              <Hint>⌥↵ in the {there} pane</Hint>
+            </>
+          )}
           <Hint>esc to close</Hint>
         </div>
       </DialogContent>

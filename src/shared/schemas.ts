@@ -14,6 +14,7 @@ import {
 } from './focus.ts';
 import { LINK_MAX } from './links.ts';
 import { SIDEBAR } from './sidebar.ts';
+import { SPLITS_MAX } from './split.ts';
 
 export const sessionInfoSchema = z.object({
   id: z.string(),
@@ -202,6 +203,12 @@ export const appCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('toolkit') }),
   /** Open or close the skills and servers of every agent in the folder on screen */
   z.object({ type: z.literal('landscape') }),
+  /** Start a session in a second pane: to the right of this one, or under it */
+  z.object({ type: z.literal('split'), way: z.enum(['beside', 'below']) }),
+  /** End the split and keep the session you are in */
+  z.object({ type: z.literal('show-alone') }),
+  /** Move to one pane of the split: the left or top one, or the right or bottom one */
+  z.object({ type: z.literal('go-to-pane'), side: z.enum(['first', 'second']) }),
   /** Go to one session, as clicking its notification does */
   z.object({ type: z.literal('show-session'), id: z.string() }),
   z.object({ type: z.literal('select-session'), index: z.number().int() }),
@@ -219,10 +226,26 @@ export const sessionScreenSchema = z.object({
 });
 export const sessionScreensSchema = z.array(sessionScreenSchema);
 
+/** Two sessions that are shown together: which two, which way round, and where the line between them is. */
+export const splitSchema = z.object({
+  /** The session in the left pane, or the top one */
+  first: z.string(),
+  second: z.string(),
+  way: z.enum(['beside', 'below']),
+  /** How much of the room the first pane has */
+  share: z.number().min(0).max(1),
+  /** True while only the pane you are in is shown */
+  alone: z.boolean(),
+});
+/** Every pair there is. A session is in one at most. */
+export const splitsSchema = z.array(splitSchema).max(SPLITS_MAX);
+
 /** What was kept, besides the sessions themselves, to put the window back as it was. */
 export const restoredSessionsSchema = z.object({
   /** The session that was on screen, or null */
   selectedId: z.string().nullable(),
+  /** The pairs of sessions that were shown together */
+  splits: splitsSchema,
   screens: z.array(
     sessionScreenSchema.extend({
       savedAt: z.number(),

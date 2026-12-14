@@ -70,6 +70,7 @@ const api: AppApi = {
     close: (id) => tell(channels.sessionClose, id),
     closeMany: (ids) => tell(channels.sessionCloseMany, ids),
     move: (id, groupId) => tell(channels.sessionMove, id, groupId),
+    moveMany: (ids, groupId) => tell(channels.sessionMoveMany, ids, groupId),
     rename: (id, name) => tell(channels.sessionRename, id, name),
     write: (id, data) => {
       ipcRenderer.send(channels.sessionWrite, id, data);
@@ -85,6 +86,9 @@ const api: AppApi = {
     saveScreens: (screens) => tell(channels.sessionSaveScreens, screens),
     noteSelected: (id) => {
       ipcRenderer.send(channels.sessionSelected, id);
+    },
+    noteSplits: (splits) => {
+      ipcRenderer.send(channels.sessionSplits, splits);
     },
     onScreensWanted: (answer) =>
       listen(channels.sessionScreensWanted, () => {

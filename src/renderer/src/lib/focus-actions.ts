@@ -48,8 +48,8 @@ export function categoryOf(
 
 /** Every open session as a focus can link to it, in the sidebar's order. */
 export function linkables(): Array<Linkable> {
-  const { sessions, groups, statuses } = useAppStore.getState();
-  return orderedSessions(sessions, groups).map((session) => ({
+  const { sessions, groups, splits, statuses } = useAppStore.getState();
+  return orderedSessions(sessions, groups, splits).map((session) => ({
     sessionId: session.id,
     name: sessionName(session, statuses[session.id] ?? initialStatus(0)),
     group: groups.find((group) => group.id === session.groupId)?.name ?? null,

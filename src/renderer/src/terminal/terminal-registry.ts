@@ -13,6 +13,7 @@ import { offeredNotice, restoredNotice } from '@shared/session-restore.ts';
 import { readScreen } from '@shared/session-screen.ts';
 import type { ScreenReading } from '@shared/session-screen.ts';
 import type { SessionSignal } from '@shared/session-state.ts';
+import type { CellSize } from '@shared/split.ts';
 import type { Appearance, SessionId } from '@shared/types.ts';
 import { terminalTheme } from './terminal-theme.ts';
 
@@ -65,6 +66,9 @@ export interface TerminalHooks {
 }
 
 const FONT = "'JetBrains Mono Variable', ui-monospace, monospace";
+const FONT_SIZE = 13;
+/** The line height the terminals are drawn with, as a multiple of the font size. */
+const LINE_HEIGHT = 1.6;
 /** How often, at most, output is reported as a sign of work. */
 const OUTPUT_SIGNAL_MS = 250;
 /** How long output has to pause before the screen is read. */
@@ -132,8 +136,8 @@ function create(id: SessionId): Entry {
     // A saved screen is put back at the size it was saved at, and fitted to the pane after.
     ...(restored && { cols: restored.cols, rows: restored.rows }),
     fontFamily: FONT,
-    fontSize: 13,
-    lineHeight: 1.6,
+    fontSize: FONT_SIZE,
+    lineHeight: LINE_HEIGHT,
     cursorBlink: true,
     scrollback: 10_000,
     theme: terminalTheme(appearance),
@@ -323,8 +327,11 @@ export function writeToTerminal(id: SessionId, data: string): void {
   }
 }
 
-/** Puts a session's terminal into the pane, sized to it and ready for typing. */
-export function showTerminal(id: SessionId, host: HTMLElement): void {
+/**
+ * Puts a session's terminal into a pane, sized to it. With `takeKeys` it is
+ * ready for typing; the pane you are not in is shown without taking the keys.
+ */
+export function showTerminal(id: SessionId, host: HTMLElement, takeKeys: boolean): void {
   const entry = entryFor(id);
   host.replaceChildren(entry.element);
   if (!entry.opened) {
@@ -339,7 +346,39 @@ export function showTerminal(id: SessionId, host: HTMLElement): void {
     }
   }
   fitToPane(id, entry);
-  entry.terminal.focus();
+  if (takeKeys) {
+    entry.terminal.focus();
+  }
+}
+
+let measuredCell: CellSize | null = null;
+
+/**
+ * The size of one character in a terminal, in points. It is read from a
+ * terminal that is on screen. Before there is one it is worked out from the
+ * font, which is close enough to say whether two panes fit.
+ */
+export function cellSize(): CellSize {
+  if (measuredCell !== null) {
+    return measuredCell;
+  }
+  for (const entry of entries.values()) {
+    const box = entry.element.querySelector('.xterm-screen')?.getBoundingClientRect();
+    if (entry.opened && box && box.width > 0 && box.height > 0) {
+      measuredCell = {
+        width: box.width / entry.terminal.cols,
+        height: box.height / entry.terminal.rows,
+      };
+      return measuredCell;
+    }
+  }
+  const context = document.createElement('canvas').getContext('2d');
+  let width = FONT_SIZE * 0.6;
+  if (context) {
+    context.font = `${FONT_SIZE}px ${FONT}`;
+    width = context.measureText('m').width || width;
+  }
+  return { width, height: Math.ceil(FONT_SIZE * LINE_HEIGHT) };
 }
 
 /** The pane's current size in columns and rows, or null before any terminal has been shown. */

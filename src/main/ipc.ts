@@ -30,6 +30,7 @@ import {
   groupIdOrNullSchema,
   groupInputSchema,
   sessionIdOrNullSchema,
+  splitsSchema,
   sessionIdSchema,
   waitingListSchema,
   sessionNameInputSchema,
@@ -40,6 +41,7 @@ import {
   terminalSizeSchema,
   textSchema,
 } from '@shared/schemas.ts';
+import type { Split } from '@shared/split.ts';
 import type { DeletedGroup, GroupId, SessionId } from '@shared/types.ts';
 import type { FocusStore } from './focus-store.ts';
 import type { GroupsStore } from './groups-store.ts';
@@ -74,6 +76,7 @@ export interface IpcParts {
     take: () => RestoredSessions;
     saveScreens: (screens: Array<SessionScreen>) => Promise<void>;
     noteSelected: (id: SessionId | null) => void;
+    noteSplits: (splits: Array<Split>) => void;
   };
   updates: {
     /** The version waiting for a restart, or null */
@@ -153,6 +156,9 @@ export function registerIpc(parts: IpcParts): void {
   ipcMain.handle(channels.sessionMove, (_event, id: unknown, groupId: unknown) => {
     sessions.move(sessionIdSchema.parse(id), knownGroup(groupIdOrNullSchema.parse(groupId)));
   });
+  ipcMain.handle(channels.sessionMoveMany, (_event, ids: unknown, groupId: unknown) => {
+    sessions.moveMany(sessionIdsSchema.parse(ids), knownGroup(groupIdOrNullSchema.parse(groupId)));
+  });
   ipcMain.handle(channels.sessionRename, (_event, id: unknown, name: unknown) => {
     sessions.rename(sessionIdSchema.parse(id), sessionNameInputSchema.parse(name));
   });
@@ -168,6 +174,9 @@ export function registerIpc(parts: IpcParts): void {
   );
   ipcMain.on(channels.sessionSelected, (_event, id: unknown) => {
     parts.restore.noteSelected(sessionIdOrNullSchema.parse(id));
+  });
+  ipcMain.on(channels.sessionSplits, (_event, splits: unknown) => {
+    parts.restore.noteSplits(splitsSchema.parse(splits));
   });
 
   ipcMain.handle(channels.groupCreate, async (_event, input: unknown) => {

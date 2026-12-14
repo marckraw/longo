@@ -61,6 +61,22 @@ e2e            Playwright tests that start the real app.
   in your default browser. Only web and mail addresses are ever opened. Right-clicking a
   link offers Open link, Open with (the browsers on this Mac) and Copy link; anywhere
   else in the terminal it offers Copy and Paste.
+- **A split** is a pair of sessions shown together, side by side or one above the other.
+  Command D starts a session to the right of the one you are in, Shift Command D under
+  it, in the same folder and group; a row's menu has Open beside and Open below for a
+  session you already have. The pair belongs to its two sessions, not to the window:
+  going to either of them, in the sidebar, in Jump or with Command 1 to 9, shows both,
+  and every pair keeps its own layout. So each project can have its agent and its shell,
+  and switching project switches both panes. Going somewhere never changes a pair; only
+  Open beside, Open below, Jump's Option Enter and Unpair do. A pair lives in one group,
+  or in none: pairing a session from elsewhere brings it to the group you are in, and
+  moving one session of a pair moves the other. The sidebar lists the two rows together
+  in one thin box, which is the only sign of a pair. Option Command and an arrow moves
+  between the panes, and Shift Command Enter shows one pane or both. The rules are in
+  `src/shared/split.ts`, and why they are what they are is in
+  `docs/ADRs/0001-a-split-is-a-pair-in-one-group.md`. A pane is never under 80 columns
+  wide or 10 rows tall: with less room the split folds to one pane at a time. Pairs are
+  kept through a restart.
 - **The sidebar's width** is yours: drag its right edge, between 220 and 480 points.
   Double-click the edge to put it back to 304. The width is kept with the settings,
   and the terminal is told its new size once, when you let go.
@@ -132,6 +148,12 @@ narrows it by name, group, current folder or running program, and the start of e
 word is enough ("fps" finds Fix preset sync). Enter goes to the chosen session, and
 opens its group if that was collapsed. When nothing matches, Enter starts a session
 with what you typed as its name.
+
+Jump is also how a pair gets another session. Enter goes to the chosen session, and
+its pair comes with it. Option Enter puts it in the pane next to the one you are in, in
+place of the session there; with one pane that makes the pair, and Shift Option Enter
+makes it stacked. Clicking a pane's name in its bar opens Jump for that pane, and then
+Enter puts the chosen session in that pane.
 
 What matches, in what order, and which letters are marked is decided in
 `src/shared/jump.ts`. How recently you were in a session is kept only while the app
@@ -355,7 +377,7 @@ sessions themselves come back. An update you ignore is installed the next time y
 
 - The records of Codex and Antigravity conversations. Their toolkits are what the agent
   answers, not what a running conversation was given.
-- Split panes. The designs have the buttons; the glossary's open list has the question.
+- More than two panes, and a split of its own for each group.
 - Jump does not find groups, or what is on a session's screen.
 - Resuming any agent but Claude Code and Codex, or with the options it was started with.
 - An exact record of what was typed, for the command a restored session is offered. It

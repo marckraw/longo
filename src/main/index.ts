@@ -29,9 +29,11 @@ import {
   deleteSavedSession,
   loadSavedSessions,
   loadSelectedSession,
+  loadSplits,
   saveScreens,
   saveSelectedSession,
   saveSession,
+  saveSplits,
 } from './db/sessions-repo.ts';
 import {
   loadSettings,
@@ -445,6 +447,7 @@ async function start(): Promise<void> {
   );
   let restored: RestoredSessions = {
     selectedId: await loadSelectedSession(database.db),
+    splits: await loadSplits(database.db),
     // A session whose agent resumes is not shown its old screen: the agent
     // draws the conversation again, and it would be there twice.
     screens: saved.flatMap(({ id, screen, screenCols, screenRows, screenSavedAt }) =>
@@ -478,7 +481,7 @@ async function start(): Promise<void> {
     restore: {
       take: () => {
         const taken = restored;
-        restored = { selectedId: null, screens: [] };
+        restored = { selectedId: null, splits: [], screens: [] };
         return taken;
       },
       saveScreens: keepScreens,
@@ -490,6 +493,15 @@ async function start(): Promise<void> {
         }
         saveSelectedSession(database.db, id).catch((error: unknown) =>
           log.warn('Could not save which session is on screen', error),
+        );
+      },
+      noteSplits: (splits) => {
+        // The same goes for the pairs: they end as their sessions do, and that is not you ending them.
+        if (ending) {
+          return;
+        }
+        saveSplits(database.db, splits).catch((error: unknown) =>
+          log.warn('Could not save which sessions are paired', error),
         );
       },
     },

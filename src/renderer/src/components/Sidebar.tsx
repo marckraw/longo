@@ -1,5 +1,6 @@
 import { FolderPlus, PanelLeft, Plus, Search, TriangleAlert } from 'lucide-react';
 import type { DragEvent, ReactNode } from 'react';
+import { listedUnits, paneOf, shownSplit } from '@shared/split.ts';
 import type { Group, GroupId, SessionInfo } from '@shared/types.ts';
 import { moveSession, newSession } from '@/lib/actions.ts';
 import { cn } from '@/lib/utils';
@@ -65,6 +66,54 @@ function LandingLine() {
   );
 }
 
+/**
+ * The rows of one section. Two sessions that are paired are drawn as one unit:
+ * a thin box around both rows, which says which goes with which without a mark
+ * on either. While the pair is on screen the box is filled, a little.
+ */
+function Rows({
+  sessions,
+  indexOf,
+}: {
+  sessions: Array<SessionInfo>;
+  indexOf: (session: SessionInfo) => number;
+}) {
+  const splits = useAppStore((state) => state.splits);
+  const shown = useAppStore((state) => shownSplit(state));
+  const byId = new Map(sessions.map((session) => [session.id, session]));
+  const units = listedUnits(
+    sessions.map((session) => session.id),
+    splits,
+  );
+
+  return units.map((unit) => {
+    const rows = unit.flatMap((id) => byId.get(id) ?? []);
+    const [first] = rows;
+    if (first === undefined) {
+      return null;
+    }
+    if (rows.length === 1) {
+      return <SessionRow key={first.id} session={first} index={indexOf(first)} />;
+    }
+    return (
+      <div
+        key={first.id}
+        role="group"
+        aria-label="Shown together"
+        data-pair
+        className={cn(
+          'flex flex-col gap-0.5 rounded-lg ring-1 ring-line',
+          shown !== null && paneOf(shown, first.id) !== null && 'bg-surface-selected/40',
+        )}
+      >
+        {rows.map((session) => (
+          <SessionRow key={session.id} session={session} index={indexOf(session)} />
+        ))}
+      </div>
+    );
+  });
+}
+
 function GroupSection({
   group,
   sessions,
@@ -90,10 +139,7 @@ function GroupSection({
         needsYou={needsYou}
         dropTarget={over}
       />
-      {!group.collapsed &&
-        sessions.map((session) => (
-          <SessionRow key={session.id} session={session} index={indexOf(session)} />
-        ))}
+      {!group.collapsed && <Rows sessions={sessions} indexOf={indexOf} />}
       {!group.collapsed && sessions.length === 0 && !over && (
         <p className="py-1.5 pr-3 pl-7 text-xs text-ink-faint">
           No sessions yet. Drag one here, or press + on the heading to start one.
@@ -162,7 +208,8 @@ export function Sidebar() {
   // As wide as you made it, or as wide as you are making it right now.
   const width = useAppStore((state) => state.sidebarDrag ?? state.settings.sidebarWidth);
 
-  const ordered = orderedSessions(sessions, groups);
+  const splits = useAppStore((state) => state.splits);
+  const ordered = orderedSessions(sessions, groups, splits);
   const indexOf = (session: SessionInfo): number => ordered.indexOf(session);
   const known = new Set(groups.map((group) => group.id));
   const ungrouped = ordered.filter(
@@ -200,9 +247,7 @@ export function Sidebar() {
             ungrouped.length === 0 && (dragging ? 'min-h-8' : 'hidden'),
           )}
         >
-          {ungrouped.map((session) => (
-            <SessionRow key={session.id} session={session} index={indexOf(session)} />
-          ))}
+          <Rows sessions={ungrouped} indexOf={indexOf} />
           {overUngrouped && <LandingLine />}
         </DropZone>
         {groups.map((group) => (
@@ -234,7 +279,7 @@ export function Sidebar() {
           icon={<Search className="size-4" />}
           label="Jump to a session"
           keys="⌘K"
-          onClick={() => openDialog({ kind: 'jump' })}
+          onClick={() => openDialog({ kind: 'jump', here: false })}
         />
       </div>
     </aside>

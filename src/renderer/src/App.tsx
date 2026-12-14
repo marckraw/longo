@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { AppCommand } from '@shared/ipc.ts';
+import { shownSplit } from '@shared/split.ts';
 import { CategoriesDialog } from '@/components/CategoriesDialog.tsx';
 import { CloseAllDialog } from '@/components/CloseAllDialog.tsx';
 import { CloseSessionDialog } from '@/components/CloseSessionDialog.tsx';
@@ -14,7 +15,7 @@ import { SidebarEdge } from '@/components/SidebarEdge.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
 import { TerminalPane } from '@/components/TerminalPane.tsx';
 import { Toaster } from '@/components/ui/sonner';
-import { askToCloseSession, jumpTo, newSession } from '@/lib/actions.ts';
+import { askToCloseSession, jumpTo, newSession, splitNew } from '@/lib/actions.ts';
 import { askIfDue, closeFocusLog, openFocus, toggleFocusLog } from '@/lib/focus-actions.ts';
 import { closeLandscape, toggleLandscape, toggleToolkit } from '@/lib/toolkit-actions.ts';
 import { useToolkits } from '@/lib/use-toolkits.ts';
@@ -41,7 +42,7 @@ function runCommand(command: AppCommand): void {
           focusTerminal(state.selectedId);
         }
       } else {
-        state.openDialog({ kind: 'jump' });
+        state.openDialog({ kind: 'jump', here: false });
       }
       return;
     case 'focus':
@@ -74,6 +75,27 @@ function runCommand(command: AppCommand): void {
         void askToCloseSession(state.selectedId);
       }
       return;
+    case 'split':
+      void splitNew(command.way);
+      return;
+    case 'show-alone':
+      // Only the pane you are in, or both again. The pair is kept.
+      if (shownSplit(state) !== null) {
+        state.toggleAlone();
+        if (state.selectedId) {
+          focusTerminal(state.selectedId);
+        }
+      }
+      return;
+    case 'go-to-pane': {
+      // With one pane there is nowhere to go, and nothing over the terminal is closed for it.
+      const split = shownSplit(state);
+      if (split !== null) {
+        state.goToPane(command.side);
+        focusTerminal(split[command.side]);
+      }
+      return;
+    }
     case 'show-session':
       // A notification was clicked: go to its session, whatever was open.
       state.openDialog(null);
@@ -81,7 +103,7 @@ function runCommand(command: AppCommand): void {
       focusTerminal(command.id);
       return;
     case 'select-session': {
-      const session = orderedSessions(state.sessions, state.groups)[command.index];
+      const session = orderedSessions(state.sessions, state.groups, state.splits)[command.index];
       if (!session) {
         return;
       }
@@ -117,7 +139,7 @@ function Dialogs() {
     return <SettingsDialog onClose={close} />;
   }
   if (dialog.kind === 'jump') {
-    return <JumpDialog onClose={close} />;
+    return <JumpDialog here={dialog.here} onClose={close} />;
   }
   if (dialog.kind === 'focus') {
     return (
@@ -183,7 +205,7 @@ export function App() {
   return (
     <div className="relative flex h-full">
       {sidebarOpen && <Sidebar />}
-      {/* The focus log and the landscape lie over the terminal, which keeps its size and keeps running. */}
+      {/* The focus log and the landscape lie over the panes, which keep their size and keep running. */}
       <div className="relative flex min-w-0 flex-1">
         <TerminalPane />
         {view === 'focus-log' && <FocusLog />}

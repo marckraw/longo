@@ -4,6 +4,7 @@ import { describeGroupNameProblem } from '@shared/groups.ts';
 import type { GroupNameProblem } from '@shared/groups.ts';
 import { sessionName } from '@shared/session-labels.ts';
 import { initialStatus } from '@shared/session-state.ts';
+import { partnerOf } from '@shared/split.ts';
 import type { Group, SessionId, SessionInfo } from '@shared/types.ts';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -43,7 +44,8 @@ export function GroupDialog({ group, initialSessionIds, onClose }: GroupDialogPr
   const [saving, setSaving] = useState(false);
 
   // The group's own sessions come first, then the rest in sidebar order.
-  const ordered = orderedSessions(sessions, groups);
+  const splits = useAppStore((state) => state.splits);
+  const ordered = orderedSessions(sessions, groups, splits);
   const listed = group
     ? [
         ...ordered.filter((s) => s.groupId === group.id),
@@ -52,12 +54,16 @@ export function GroupDialog({ group, initialSessionIds, onClose }: GroupDialogPr
     : ordered;
   const chosenCount = listed.filter((session) => chosen.has(session.id)).length;
 
+  // A pair lives in one group, so its two sessions are chosen together.
   const toggle = (id: SessionId, checked: boolean): void => {
     const next = new Set(chosen);
-    if (checked) {
-      next.add(id);
-    } else {
-      next.delete(id);
+    const partner = partnerOf(splits, id);
+    for (const each of partner === null ? [id] : [id, partner]) {
+      if (checked) {
+        next.add(each);
+      } else {
+        next.delete(each);
+      }
     }
     setChosen(next);
   };

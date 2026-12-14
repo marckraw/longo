@@ -7,7 +7,8 @@ import {
   sessionName,
 } from '@shared/session-labels.ts';
 import { initialStatus } from '@shared/session-state.ts';
-import type { SessionInfo } from '@shared/types.ts';
+import { otherSession, splitOf } from '@shared/split.ts';
+import type { SessionId, SessionInfo } from '@shared/types.ts';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -21,7 +22,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { askToCloseSession, moveSession, renameSession } from '@/lib/actions.ts';
+import { askToCloseSession, jumpTo, moveSession, renameSession } from '@/lib/actions.ts';
 import { categoryColour, categoryOf } from '@/lib/focus-actions.ts';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store/app-store.ts';
@@ -36,6 +37,18 @@ interface SessionRowProps {
   session: SessionInfo;
   /** Its place in the sidebar, counted from the top; the first nine get a shortcut */
   index: number;
+}
+
+/**
+ * Gives a session's terminal the keys after a choice in a row's menu: at once,
+ * and again once the menu has closed and put the focus back on the row.
+ */
+function typeIn(id: SessionId | null): void {
+  if (id === null) {
+    return;
+  }
+  focusTerminal(id);
+  setTimeout(() => focusTerminal(id), FOCUS_AFTER_MS);
 }
 
 /** How long to wait before taking focus, so the menu that started the rename has let go of it. */
@@ -100,6 +113,11 @@ function NameField({ session, automaticName }: { session: SessionInfo; automatic
 export function SessionRow({ session, index }: SessionRowProps) {
   const status = useAppStore((state) => state.statuses[session.id]) ?? initialStatus(0);
   const selected = useAppStore((state) => state.selectedId === session.id);
+  // On screen in the pane you are not in. The box around the pair's two rows says so.
+  const beside = useAppStore((state) => otherSession(state) === session.id);
+  // The pair this session is in, if any: going to either of its sessions shows both.
+  const pair = useAppStore((state) => splitOf(state.splits, session.id));
+  const unpair = useAppStore((state) => state.unpair);
   const dragging = useAppStore((state) => state.drag.sessionId === session.id);
   const groups = useAppStore((state) => state.groups);
   const now = useAppStore((state) => state.now);
@@ -154,6 +172,8 @@ export function SessionRow({ session, index }: SessionRowProps) {
               draggable
               data-session-row={session.id}
               aria-current={selected ? 'true' : undefined}
+              data-beside={beside ? 'true' : undefined}
+              data-paired={pair?.way}
               onDragStart={startDrag}
               onDragEnd={() => setDrag({ sessionId: null, over: null })}
               onClick={() => {
@@ -205,6 +225,29 @@ export function SessionRow({ session, index }: SessionRowProps) {
         {session.givenName !== null && (
           <ContextMenuItem onClick={() => void renameSession(session.id, null)}>
             Use automatic name
+          </ContextMenuItem>
+        )}
+        {/* Next to the session you are in. That one cannot go beside itself. */}
+        <ContextMenuItem
+          disabled={selected}
+          onClick={() => void jumpTo(session.id, 'beside').then(() => typeIn(session.id))}
+        >
+          Open beside
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={selected}
+          onClick={() => void jumpTo(session.id, 'below').then(() => typeIn(session.id))}
+        >
+          Open below
+        </ContextMenuItem>
+        {pair !== null && (
+          <ContextMenuItem
+            onClick={() => {
+              unpair(session.id);
+              typeIn(useAppStore.getState().selectedId);
+            }}
+          >
+            Unpair
           </ContextMenuItem>
         )}
         <ContextMenuSeparator />

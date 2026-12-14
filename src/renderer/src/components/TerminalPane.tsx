@@ -1,9 +1,27 @@
-import { ArrowUpRight, Folder, PanelLeft } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Columns2,
+  Folder,
+  Maximize2,
+  Minimize2,
+  PanelLeft,
+  Rows2,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { canOpenLink, shortAddress } from '@shared/links.ts';
 import type { Browser } from '@shared/links.ts';
 import { sessionName, shortFolder } from '@shared/session-labels.ts';
 import { initialStatus } from '@shared/session-state.ts';
+import {
+  fitShare,
+  folds,
+  paneFloor,
+  paneName,
+  paneOf,
+  shownSplit,
+  SPLIT_LINE,
+} from '@shared/split.ts';
+import type { PaneSide, SplitWay } from '@shared/split.ts';
 import type { SessionId } from '@shared/types.ts';
 import {
   ContextMenu,
@@ -16,11 +34,12 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { newSession } from '@/lib/actions.ts';
+import { newSession, splitNew } from '@/lib/actions.ts';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store/app-store.ts';
 import { useToolkitStore } from '@/store/toolkit-store.ts';
 import {
+  cellSize,
   fitTerminal,
   focusTerminal,
   lookForLinkAt,
@@ -28,49 +47,173 @@ import {
   showTerminal,
   terminalSelection,
 } from '@/terminal/terminal-registry.ts';
+import { SplitLine } from './SplitLine.tsx';
 import { ToolkitButton } from './ToolkitButton.tsx';
 import { ToolkitPanel } from './ToolkitPanel.tsx';
 
-/** The strip above the terminal: which session this is, and its current folder. */
-function PaneBar() {
+/** What a pane knows about itself: whose it is, and where it sits in the split, if there is one. */
+interface PaneProps {
+  sessionId: SessionId;
+  side: PaneSide;
+  /** True for the pane you are in */
+  active: boolean;
+  /** Which way the split lies, or null with one pane */
+  way: SplitWay | null;
+  /** True when this pane has a pair but is the only one shown: you asked for that, or there is no room */
+  single: boolean;
+  /** True when it is the only one shown because you asked */
+  alone: boolean;
+}
+
+const barButton =
+  'rounded-sm p-0.5 text-ink-faint outline-none no-drag hover:text-ink focus-visible:ring-2 focus-visible:ring-focus';
+
+/** The right end of the pane bar: the only place a split adds anything to the window. */
+function SplitButtons({
+  side,
+  way,
+  single,
+  alone,
+}: Pick<PaneProps, 'side' | 'way' | 'single' | 'alone'>) {
+  const turnSplit = useAppStore((state) => state.turnSplit);
+  const toggleAlone = useAppStore((state) => state.toggleAlone);
+  const goToPane = useAppStore((state) => state.goToPane);
+
+  if (way === null) {
+    return (
+      <>
+        <button
+          type="button"
+          aria-label="Split right"
+          title="Split right (⌘D)"
+          data-split-button="beside"
+          onClick={() => void splitNew('beside')}
+          className={barButton}
+        >
+          <Columns2 className="size-4" />
+        </button>
+        <button
+          type="button"
+          aria-label="Split down"
+          title="Split down (⇧⌘D)"
+          data-split-button="below"
+          onClick={() => void splitNew('below')}
+          className={barButton}
+        >
+          <Rows2 className="size-4" />
+        </button>
+      </>
+    );
+  }
+  const other = side === 'first' ? 'second' : 'first';
+  return (
+    <>
+      {single && (
+        // Two panes, one shown: which one this is, and the way to the other.
+        <button
+          type="button"
+          aria-label={`Show the ${paneName(way, other)} pane`}
+          title={`Show the ${paneName(way, other)} pane`}
+          data-pane-switch
+          onClick={() => goToPane(other)}
+          className={cn(barButton, 'flex items-center gap-0.75', way === 'below' && 'flex-col')}
+        >
+          {(['first', 'second'] as const).map((each) => (
+            <span
+              key={each}
+              className={cn(
+                'rounded-xs',
+                way === 'beside' ? 'h-3.5 w-2.75' : 'h-1.5 w-3.5',
+                each === side ? 'bg-ink-muted' : 'border border-ink-faint',
+              )}
+            />
+          ))}
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label={way === 'beside' ? 'Stack the panes' : 'Put the panes side by side'}
+        title={way === 'beside' ? 'Stack the panes' : 'Put the panes side by side'}
+        data-turn-split
+        onClick={turnSplit}
+        className={barButton}
+      >
+        {way === 'beside' ? <Rows2 className="size-4" /> : <Columns2 className="size-4" />}
+      </button>
+      {/* Folded for want of room, there is nothing to show alone and no room to show both. */}
+      {(!single || alone) && (
+        <button
+          type="button"
+          aria-label={alone ? 'Show both' : 'Show alone'}
+          title={alone ? 'Show both (⇧⌘↩)' : 'Show alone (⇧⌘↩)'}
+          data-show-alone
+          onClick={toggleAlone}
+          className={barButton}
+        >
+          {alone ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** The strip above a terminal: which session this is, its current folder, and the split's buttons. */
+function PaneBar({ sessionId, side, active, way, single, alone }: PaneProps) {
   const session = useAppStore((state) =>
-    state.sessions.find((candidate) => candidate.id === state.selectedId),
+    state.sessions.find((candidate) => candidate.id === sessionId),
   );
-  const status = useAppStore((state) =>
-    state.selectedId ? state.statuses[state.selectedId] : undefined,
-  );
+  const status = useAppStore((state) => state.statuses[sessionId]);
   const home = useAppStore((state) => state.home);
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
   const toggleSidebar = useAppStore((state) => state.toggleSidebar);
+  // Only the bar in the window's top left corner has the traffic lights over it.
+  const corner = !sidebarOpen && (side === 'first' || single);
+  // A bar half way down the window is not a place to drag the window by.
+  const atTop = side === 'first' || way !== 'below' || single;
 
   return (
     <div
       className={cn(
-        'flex h-13 shrink-0 items-center gap-2.5 border-b border-line pr-6 drag-region',
+        'flex h-13 shrink-0 items-center gap-2.5 border-b border-line pr-6',
+        atTop && 'drag-region',
         // With the sidebar hidden, the traffic lights sit over this bar and need room.
-        sidebarOpen ? 'pl-6' : 'pl-22',
+        corner ? 'pl-22' : 'pl-6',
       )}
     >
-      {!sidebarOpen && (
+      {corner && (
         <button
           type="button"
           aria-label="Show the sidebar"
           onClick={toggleSidebar}
-          className="rounded-sm p-0.5 text-ink-faint outline-none no-drag hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
+          className={barButton}
         >
           <PanelLeft className="size-4" />
         </button>
       )}
       {session && (
         <>
-          <span className="truncate text-sm font-medium" data-pane-title>
+          <button
+            type="button"
+            title="Show another session here (⌘K)"
+            data-pane-title
+            // The pane is yours by the time this runs: pressing anywhere in a pane takes you into it.
+            // With a pair, what is chosen takes this pane's place in it.
+            onClick={() => useAppStore.getState().openDialog({ kind: 'jump', here: way !== null })}
+            className={cn(
+              'truncate rounded-sm text-sm font-medium outline-none no-drag hover:text-ink focus-visible:ring-2 focus-visible:ring-focus',
+              !active && 'text-ink-muted',
+            )}
+          >
             {sessionName(session, status ?? initialStatus(0))}
-          </span>
+          </button>
           <Folder className="size-3.5 shrink-0 text-ink-faint" />
           <span className="truncate text-sm text-ink-faint">{shortFolder(session.cwd, home)}</span>
         </>
       )}
-      <ToolkitButton />
+      <div className="ml-auto flex shrink-0 items-center gap-4">
+        {active && <ToolkitButton />}
+        <SplitButtons side={side} way={way} single={single} alone={alone} />
+      </div>
     </div>
   );
 }
@@ -186,90 +329,180 @@ function TerminalMenu({ sessionId, subject }: { sessionId: SessionId; subject: M
   );
 }
 
-export function TerminalPane() {
-  const selectedId = useAppStore((state) => state.selectedId);
+/** One session's terminal under its bar. With a split there are two of these. */
+function Pane({ size, ...pane }: PaneProps & { size: number | null }) {
+  const { sessionId, side, active } = pane;
+  const select = useAppStore((state) => state.select);
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
-  const draggingSidebar = useAppStore((state) => state.sidebarDrag !== null);
-  // The focus log or the landscape lies over the pane. While one does, nothing here takes a key or a click.
-  const covered = useAppStore((state) => state.view !== 'terminal');
+  // While an edge or the line is being dragged the programs in the terminal are
+  // not told a new size at every step: once, when it is let go.
+  const dragging = useAppStore((state) => state.sidebarDrag !== null || state.splitDrag !== null);
+  const needsYou = useAppStore((state) => {
+    const status = state.statuses[sessionId];
+    return status?.agent === true && status.state === 'needs-you';
+  });
   const host = useRef<HTMLDivElement>(null);
   const [menuSubject, setMenuSubject] = useState<MenuSubject>({ link: null, selection: '' });
 
   useEffect(() => {
-    if (selectedId && host.current) {
-      showTerminal(selectedId, host.current);
+    if (host.current) {
+      showTerminal(sessionId, host.current, useAppStore.getState().selectedId === sessionId);
     }
-  }, [selectedId]);
+  }, [sessionId]);
 
-  // When it goes away the keys go back to the terminal, however it went:
-  // Esc, a click on a session, a shortcut. Not while a dialog
-  // or the toolkit has them.
+  // Moving into a pane gives it the keys, however you moved: a click on its
+  // bar, a shortcut, its row. Not while a dialog or the toolkit has them.
   useEffect(() => {
-    const { dialog } = useAppStore.getState();
-    if (!covered && selectedId && dialog === null && !useToolkitStore.getState().open) {
-      focusTerminal(selectedId);
+    const { dialog, view } = useAppStore.getState();
+    if (active && view === 'terminal' && dialog === null && !useToolkitStore.getState().open) {
+      focusTerminal(sessionId);
     }
-    // Only the pane being uncovered is the occasion; choosing a session has its own.
+    // Only becoming the pane you are in is the occasion.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [covered]);
+  }, [active]);
 
-  // Keep the terminal's rows and columns matched to the space it has. Not while
-  // the sidebar's edge is being dragged: the programs in the terminal are told
-  // their new size once, when the edge is let go, not at every step.
+  // Keep the terminal's rows and columns matched to the space it has.
   useEffect(() => {
     const element = host.current;
-    if (!element || !selectedId || draggingSidebar) {
+    if (!element || dragging) {
       return undefined;
     }
     let frame = 0;
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => fitTerminal(selectedId));
+      frame = requestAnimationFrame(() => fitTerminal(sessionId));
     });
     observer.observe(element);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [selectedId, sidebarOpen, draggingSidebar]);
+  }, [sessionId, sidebarOpen, dragging]);
 
   return (
-    <main className="relative flex min-w-0 flex-1 flex-col bg-surface-terminal" inert={covered}>
-      <PaneBar />
-      <ToolkitPanel />
-      {selectedId ? (
-        <ContextMenu
-          onOpenChange={(open) => {
-            if (!open) {
-              // Typing goes on where it was, whatever the menu did: at once, so
-              // nothing typed lands in a menu that is still fading out, and again
-              // after the menu has put the focus back where it thinks it belongs.
-              focusTerminal(selectedId);
-              requestAnimationFrame(() => focusTerminal(selectedId));
-              return;
-            }
-            // The link is noted as the menu opens: the pointer leaves it for the menu.
-            const pointed = useAppStore.getState().pointedLink;
-            setMenuSubject({
-              link: pointed?.sessionId === selectedId ? pointed.address : null,
-              selection: terminalSelection(selectedId),
-            });
-          }}
+    <section
+      aria-label={active ? 'The pane you are in' : 'The other pane'}
+      data-pane={side}
+      data-pane-session={sessionId}
+      data-pane-active={active ? 'true' : undefined}
+      className="relative flex min-h-0 min-w-0 flex-col"
+      // A size in whole points, or all the room that is left.
+      style={{ flex: size === null ? '1 1 0' : `0 0 ${size}px` }}
+      // Pressing anywhere in a pane takes you into it, before what was pressed does its own thing.
+      onMouseDownCapture={() => {
+        if (!active) {
+          select(sessionId);
+        }
+      }}
+    >
+      <PaneBar {...pane} />
+      {active && <ToolkitPanel />}
+      <ContextMenu
+        onOpenChange={(open) => {
+          if (!open) {
+            // Typing goes on where it was, whatever the menu did: at once, so
+            // nothing typed lands in a menu that is still fading out, and again
+            // after the menu has put the focus back where it thinks it belongs.
+            focusTerminal(sessionId);
+            requestAnimationFrame(() => focusTerminal(sessionId));
+            return;
+          }
+          // The link is noted as the menu opens: the pointer leaves it for the menu.
+          const pointed = useAppStore.getState().pointedLink;
+          setMenuSubject({
+            link: pointed?.sessionId === sessionId ? pointed.address : null,
+            selection: terminalSelection(sessionId),
+          });
+        }}
+      >
+        <ContextMenuTrigger
+          // The pane you are not in is dimmed, unless its session needs you.
+          className={cn(
+            'relative min-h-0 flex-1 px-6 pt-5 pb-4',
+            !active && !needsYou && 'opacity-50',
+          )}
+          data-terminal-pane
+          // Before the menu opens, so it opens knowing what is under the pointer.
+          onContextMenuCapture={(event) => lookForLinkAt(sessionId, event.clientX, event.clientY)}
         >
-          <ContextMenuTrigger
-            className="relative min-h-0 flex-1 px-6 pt-5 pb-4"
-            data-terminal-pane
-            // Before the menu opens, so it opens knowing what is under the pointer.
-            onContextMenuCapture={(event) =>
-              lookForLinkAt(selectedId, event.clientX, event.clientY)
-            }
-          >
-            <div ref={host} className="size-full" data-terminal-host />
-            <LinkAddress sessionId={selectedId} />
-          </ContextMenuTrigger>
-          <TerminalMenu sessionId={selectedId} subject={menuSubject} />
-        </ContextMenu>
-      ) : (
+          <div ref={host} className="size-full" data-terminal-host />
+          <LinkAddress sessionId={sessionId} />
+        </ContextMenuTrigger>
+        <TerminalMenu sessionId={sessionId} subject={menuSubject} />
+      </ContextMenu>
+    </section>
+  );
+}
+
+interface Room {
+  width: number;
+  height: number;
+}
+
+/** The space beside the sidebar: one pane, or two with a line between them. */
+export function TerminalPane() {
+  const selectedId = useAppStore((state) => state.selectedId);
+  // The pair on screen: the one the session you are in belongs to.
+  const split = useAppStore(shownSplit);
+  const splitDrag = useAppStore((state) => state.splitDrag);
+  // The focus log or the landscape lies over the panes. While one does, nothing here takes a key or a click.
+  const covered = useAppStore((state) => state.view !== 'terminal');
+  const area = useRef<HTMLElement>(null);
+  const [room, setRoom] = useState<Room | null>(null);
+
+  // How much room there is decides whether two panes fit, and how far the line can go.
+  useEffect(() => {
+    const element = area.current;
+    if (!element) {
+      return undefined;
+    }
+    const observer = new ResizeObserver(() => {
+      setRoom({ width: element.clientWidth, height: element.clientHeight });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  // When what covered the panes goes away the keys go back to the terminal,
+  // however it went: Esc, a click on a session, a shortcut. Not while a dialog
+  // or the toolkit has them.
+  useEffect(() => {
+    const { dialog } = useAppStore.getState();
+    if (!covered && selectedId && dialog === null && !useToolkitStore.getState().open) {
+      focusTerminal(selectedId);
+    }
+    // Only the panes being uncovered is the occasion; choosing a session has its own.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [covered]);
+
+  const way = split?.way ?? null;
+  const along = room === null || way === null ? null : way === 'beside' ? room.width : room.height;
+  const floor = way === null ? 0 : paneFloor(way, cellSize());
+  // Too little room for two: the split folds to the pane you are in.
+  const folded = along !== null && folds(along, floor);
+  const share =
+    split === null
+      ? 1
+      : along === null
+        ? split.share
+        : fitShare(splitDrag ?? split.share, along, floor);
+  const mine = paneOf(split, selectedId) ?? 'first';
+  const alone = split?.alone === true;
+  const both = split !== null && !folded && !alone;
+
+  return (
+    <main
+      ref={area}
+      className={cn(
+        'relative flex min-w-0 flex-1 bg-surface-terminal',
+        way === 'below' ? 'flex-col' : 'flex-row',
+      )}
+      data-split={way ?? undefined}
+      data-split-folded={folded ? 'true' : undefined}
+      data-split-alone={alone ? 'true' : undefined}
+      inert={covered}
+    >
+      {selectedId === null && (
         <div className="flex flex-1 flex-col items-start justify-center gap-3 px-16">
           <p className="text-lg font-semibold">No sessions are open.</p>
           <p className="text-sm text-ink-muted">Start one to get a terminal.</p>
@@ -281,6 +514,44 @@ export function TerminalPane() {
             New session
           </button>
         </div>
+      )}
+      {selectedId !== null && !both && (
+        <Pane
+          key={mine}
+          sessionId={selectedId}
+          side={mine}
+          active
+          way={way}
+          single={split !== null}
+          alone={alone}
+          size={null}
+        />
+      )}
+      {split !== null && both && along !== null && (
+        <>
+          <Pane
+            key="first"
+            sessionId={split.first}
+            side="first"
+            active={mine === 'first'}
+            way={split.way}
+            single={false}
+            alone={false}
+            // Whole points: a terminal drawn across half a point is drawn blurred.
+            size={Math.round(share * (along - SPLIT_LINE))}
+          />
+          <SplitLine area={area} way={split.way} share={share} room={along} floor={floor} />
+          <Pane
+            key="second"
+            sessionId={split.second}
+            side="second"
+            active={mine === 'second'}
+            way={split.way}
+            single={false}
+            alone={false}
+            size={null}
+          />
+        </>
       )}
     </main>
   );

@@ -7,6 +7,21 @@ import type { AppState, Settings } from '@shared/ipc.ts';
 import { initialStatus, reduceStatus } from '@shared/session-state.ts';
 import type { SessionSignal, SessionStatus } from '@shared/session-state.ts';
 import { SIDEBAR } from '@shared/sidebar.ts';
+import {
+  choose,
+  goToPane,
+  inOneSection,
+  listedUnits,
+  openNextTo,
+  putHere,
+  restoredSplits,
+  toggleAlone,
+  turned,
+  unpaired,
+  withoutEnded,
+  withShare,
+} from '@shared/split.ts';
+import type { PaneSide, Split, SplitWay } from '@shared/split.ts';
 import type { Group, GroupId, SessionId, SessionInfo } from '@shared/types.ts';
 
 /** The link the pointer is on: whose terminal it is in, where it goes, and which corner says so. */
@@ -40,7 +55,8 @@ export type OpenDialog =
   | { kind: 'close-all'; groupId: GroupId }
   | { kind: 'close-session'; sessionId: SessionId }
   | { kind: 'settings' }
-  | { kind: 'jump' }
+  /** Jump to a session. `here`: opened from a pane's name, so what is chosen takes that pane's place in its pair. */
+  | { kind: 'jump'; here: boolean }
   | null;
 
 interface Store {
@@ -57,7 +73,12 @@ interface Store {
   focusSnoozedUntil: number;
   /** What fills the space beside the sidebar: the terminal, or the focus log or the landscape over it */
   view: 'terminal' | 'focus-log' | 'landscape';
+  /** The session you are in: the one that takes what you type */
   selectedId: SessionId | null;
+  /** The pairs of sessions that are shown together. The one on screen is the pair of the session you are in. */
+  splits: ReadonlyArray<Split>;
+  /** The first pane's share while the line between the panes is being dragged, or null when it is not */
+  splitDrag: number | null;
   /** When you were last in each session, in ms. Jump lists the most recent first. */
   seenAt: Record<SessionId, number>;
   statuses: Record<SessionId, SessionStatus>;
@@ -73,13 +94,31 @@ interface Store {
   now: number;
   /** A session that was just asked for and should be selected once it exists */
   pendingId: SessionId | null;
+  /** If that session was asked for as a second pane, which way; null if it takes the pane you are in */
+  pendingWay: SplitWay | null;
   /** Sessions whose status a QA run has pinned */
   pinned: Array<SessionId>;
   /** The session being dragged, and what it is over: a group, 'ungrouped', or nothing */
   drag: { sessionId: SessionId | null; over: GroupId | 'ungrouped' | null };
 
   applyState: (state: AppState) => void;
+  /** Goes to a session. Its pair, if it has one, is shown with it. */
   select: (id: SessionId | null) => void;
+  /** Shows a session in the pane next to the one you are in, making the pair if there is none, and goes there */
+  openNextTo: (id: SessionId, way: SplitWay) => void;
+  /** Shows a session in the pane you are in, in place of the one that is there */
+  putHere: (id: SessionId) => void;
+  /** Shows only the pane you are in, or both again. The pair is kept. */
+  toggleAlone: () => void;
+  /** Side by side becomes stacked, and the other way round */
+  turnSplit: () => void;
+  /** Ends the pair a session is in */
+  unpair: (id: SessionId) => void;
+  goToPane: (side: PaneSide) => void;
+  setSplitShare: (share: number) => void;
+  setSplitDrag: (share: number | null) => void;
+  /** Puts back the pairs there were before a restart, those whose sessions came back */
+  restoreSplits: (splits: ReadonlyArray<Split>) => void;
   signal: (id: SessionId, signal: SessionSignal) => void;
   /**
    * Fixes a session's status so that nothing changes it. Only QA runs use this:
@@ -99,20 +138,50 @@ interface Store {
   setDrag: (drag: Store['drag']) => void;
 }
 
-/** Sessions in the order the sidebar lists them: ungrouped first, then group by group. */
+/**
+ * Says which section of the sidebar a session is in: its group, or null for
+ * none, as a group that is gone counts. Undefined for a session that is not there.
+ */
+export function sectionIn(
+  sessions: ReadonlyArray<SessionInfo>,
+  groups: ReadonlyArray<Group>,
+): (id: SessionId) => GroupId | null | undefined {
+  const known = new Set(groups.map((group) => group.id));
+  const byId = new Map(sessions.map((session) => [session.id, session]));
+  return (id) => {
+    const session = byId.get(id);
+    if (session === undefined) {
+      return undefined;
+    }
+    return session.groupId !== null && known.has(session.groupId) ? session.groupId : null;
+  };
+}
+
+/**
+ * Sessions in the order the sidebar lists them: ungrouped first, then group by
+ * group, oldest first. Two sessions that are paired and in the same section
+ * are listed together, so their rows can be drawn joined.
+ */
 export function orderedSessions(
   sessions: Array<SessionInfo>,
   groups: Array<Group>,
+  splits: ReadonlyArray<Split>,
 ): Array<SessionInfo> {
   const byAge = [...sessions].sort((a, b) => a.createdAt - b.createdAt);
+  const byId = new Map(byAge.map((session) => [session.id, session]));
   const known = new Set(groups.map((group) => group.id));
-  const ungrouped = byAge.filter(
-    (session) => session.groupId === null || !known.has(session.groupId),
+  const sections = [
+    byAge.filter((session) => session.groupId === null || !known.has(session.groupId)),
+    ...groups.map((group) => byAge.filter((session) => session.groupId === group.id)),
+  ];
+  return sections.flatMap((section) =>
+    listedUnits(
+      section.map((session) => session.id),
+      splits,
+    )
+      .flat()
+      .flatMap((id) => byId.get(id) ?? []),
   );
-  const grouped = groups.flatMap((group) =>
-    byAge.filter((session) => session.groupId === group.id),
-  );
-  return [...ungrouped, ...grouped];
 }
 
 export const useAppStore = create<Store>((set, get) => ({
@@ -132,6 +201,8 @@ export const useAppStore = create<Store>((set, get) => ({
   focusSnoozedUntil: 0,
   view: 'terminal',
   selectedId: null,
+  splits: [],
+  splitDrag: null,
   seenAt: {},
   statuses: {},
   dialog: null,
@@ -141,11 +212,21 @@ export const useAppStore = create<Store>((set, get) => ({
   pointedLink: null,
   now: Date.now(),
   pendingId: null,
+  pendingWay: null,
   pinned: [],
   drag: { sessionId: null, over: null },
 
   applyState: (state) => {
-    const { selectedId, statuses, pendingId, pinned, focus, focusSnoozedUntil } = get();
+    const {
+      selectedId,
+      splits,
+      statuses,
+      pendingId,
+      pendingWay,
+      pinned,
+      focus,
+      focusSnoozedUntil,
+    } = get();
     // "Not now" was about the question then. A focus started since is a new one.
     const started = state.focus.current !== null && state.focus.current.id !== focus.current?.id;
     const now = Date.now();
@@ -167,12 +248,24 @@ export const useAppStore = create<Store>((set, get) => ({
         now,
       );
     }
-    const ordered = orderedSessions(state.sessions, state.groups);
-    const arrived = pendingId !== null && ordered.some((session) => session.id === pendingId);
-    const wanted = arrived ? pendingId : selectedId;
-    const stillThere = ordered.some((session) => session.id === wanted);
+    const ordered = orderedSessions(state.sessions, state.groups, splits);
+    const alive = new Set(ordered.map((session) => session.id));
+    // A pair that has lost a session ends, and you are in the one that is left.
+    const ended = withoutEnded({ selectedId, splits }, alive);
+    // So does one whose sessions are no longer in the same group: a pair lives in one place.
+    const left = {
+      selectedId: ended.selectedId,
+      splits: inOneSection(ended.splits, sectionIn(state.sessions, state.groups)),
+    };
+    const arrived = pendingId !== null && alive.has(pendingId);
+    const shown = !arrived
+      ? left
+      : pendingWay === null
+        ? choose(left, pendingId)
+        : openNextTo(left, pendingId, pendingWay);
     set({
       pendingId: arrived ? null : pendingId,
+      pendingWay: arrived ? null : pendingWay,
       sessions: state.sessions,
       groups: state.groups,
       saveFailed: state.saveFailed,
@@ -181,18 +274,84 @@ export const useAppStore = create<Store>((set, get) => ({
       focus: state.focus,
       focusSnoozedUntil: started ? 0 : focusSnoozedUntil,
       statuses: nextStatuses,
-      selectedId: stillThere ? wanted : (ordered.at(-1)?.id ?? null),
+      selectedId: shown.selectedId ?? ordered.at(-1)?.id ?? null,
+      splits: shown.splits,
     });
   },
 
   select: (id) => {
-    const exists = id === null || get().sessions.some((session) => session.id === id);
+    const { sessions, selectedId, splits } = get();
+    const exists = id === null || sessions.some((session) => session.id === id);
     // Going to a session is going to its terminal, whatever was over it.
     set(
       exists
-        ? { selectedId: id, pendingId: null, view: 'terminal' }
-        : { pendingId: id, view: 'terminal' },
+        ? {
+            ...choose({ selectedId, splits }, id),
+            pendingId: null,
+            pendingWay: null,
+            view: 'terminal',
+          }
+        : { pendingId: id, pendingWay: null, view: 'terminal' },
     );
+  },
+
+  openNextTo: (id, way) => {
+    const { sessions, selectedId, splits } = get();
+    const exists = sessions.some((session) => session.id === id);
+    set(
+      exists
+        ? {
+            ...openNextTo({ selectedId, splits }, id, way),
+            pendingId: null,
+            pendingWay: null,
+            view: 'terminal',
+          }
+        : { pendingId: id, pendingWay: way, view: 'terminal' },
+    );
+  },
+
+  putHere: (id) => {
+    const { selectedId, splits } = get();
+    set({
+      ...putHere({ selectedId, splits }, id),
+      pendingId: null,
+      pendingWay: null,
+      view: 'terminal',
+    });
+  },
+
+  toggleAlone: () => {
+    const { selectedId, splits } = get();
+    set(toggleAlone({ selectedId, splits }));
+  },
+
+  turnSplit: () => {
+    const { selectedId, splits } = get();
+    set(turned({ selectedId, splits }));
+  },
+
+  unpair: (id) => {
+    const { selectedId, splits } = get();
+    set(unpaired({ selectedId, splits }, id));
+  },
+
+  goToPane: (side) => {
+    const { selectedId, splits } = get();
+    set({ ...goToPane({ selectedId, splits }, side), view: 'terminal' });
+  },
+
+  setSplitShare: (share) => {
+    const { selectedId, splits } = get();
+    // It ends a drag of the line, as setting the sidebar's width ends a drag of its edge.
+    set({ ...withShare({ selectedId, splits }, share), splitDrag: null });
+  },
+
+  setSplitDrag: (splitDrag) => set({ splitDrag }),
+
+  restoreSplits: (splits) => {
+    const { sessions, groups } = get();
+    const alive = new Set(sessions.map((session) => session.id));
+    set({ splits: inOneSection(restoredSplits(splits, alive), sectionIn(sessions, groups)) });
   },
 
   signal: (id, signal) => {

@@ -65,7 +65,10 @@ async function start(): Promise<void> {
       // Leaving a link in a terminal that is no longer the one pointed at changes nothing.
       const pointed = store.getState().pointedLink;
       if (link !== null) {
-        const pane = document.querySelector('[data-terminal-pane]')?.getBoundingClientRect();
+        // The address goes in a corner of the pane the link is in.
+        const pane = document
+          .querySelector(`[data-pane-session="${CSS.escape(id)}"] [data-terminal-pane]`)
+          ?.getBoundingClientRect();
         const side = pane === undefined ? 'left' : addressSide(link, pane);
         store.getState().pointAtLink({ sessionId: id, address: link.address, side });
       } else if (pointed?.sessionId === id) {
@@ -86,6 +89,9 @@ async function start(): Promise<void> {
   store.subscribe((state, before) => {
     if (state.selectedId !== before.selectedId) {
       window.api.sessions.noteSelected(state.selectedId);
+    }
+    if (state.splits !== before.splits) {
+      window.api.sessions.noteSplits(state.splits);
     }
   });
   window.api.sessions.onScreensWanted(() => terminalScreens('all'));
@@ -129,6 +135,8 @@ async function start(): Promise<void> {
   const initial = await window.api.state.get();
   prepareTerminals(initial.sessions.map((session) => session.id));
   store.getState().applyState(initial);
+  // The pairs there were, now that the sessions they name are known.
+  store.getState().restoreSplits(restored.splits);
   announceUpdate(initial.updateReady);
 
   // The terminal measures its font once, so the font has to be there first.

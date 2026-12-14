@@ -98,6 +98,8 @@ export interface SessionManager {
   resize: (id: SessionId, size: TerminalSize) => void;
   /** Puts a session in a group, or in none */
   move: (id: SessionId, groupId: GroupId | null) => void;
+  /** Moves several sessions to one group and says so once, so they are never seen half moved */
+  moveMany: (ids: ReadonlyArray<SessionId>, groupId: GroupId | null) => void;
   /** Gives a session a name that stays, or with null goes back to naming it automatically */
   rename: (id: SessionId, name: string | null) => void;
   /** Makes `ids` exactly the sessions of the group; any other session it held becomes ungrouped */
@@ -514,6 +516,21 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       session.info = { ...session.info, groupId };
       save(session);
       events.onChange();
+    },
+
+    moveMany: (ids, groupId) => {
+      let moved = false;
+      for (const id of ids) {
+        const session = sessions.get(id);
+        if (session && session.info.groupId !== groupId) {
+          session.info = { ...session.info, groupId };
+          save(session);
+          moved = true;
+        }
+      }
+      if (moved) {
+        events.onChange();
+      }
     },
 
     rename: (id, name) => {

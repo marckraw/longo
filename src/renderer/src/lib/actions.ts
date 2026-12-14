@@ -5,8 +5,10 @@ import { toast } from 'sonner';
 import type { Settings } from '@shared/ipc.ts';
 import { hasLeftSomethingRunning } from '@shared/session-state.ts';
 import { fitSidebarWidth } from '@shared/sidebar.ts';
+import { partnerOf, splitOf } from '@shared/split.ts';
+import type { SplitWay } from '@shared/split.ts';
 import type { Group, GroupId, SessionId } from '@shared/types.ts';
-import { useAppStore } from '@/store/app-store.ts';
+import { sectionIn, useAppStore } from '@/store/app-store.ts';
 import { currentPaneSize } from '@/terminal/terminal-registry.ts';
 
 /** Starts a session, in the folder of the one you are in. */
@@ -24,14 +26,56 @@ export async function startNamedSession(name: string): Promise<void> {
   await window.api.sessions.rename(session.id, name);
 }
 
-/** Goes to a session. If it is in a collapsed group, the group opens so its row can be seen. */
-export async function jumpTo(id: SessionId): Promise<void> {
+/**
+ * Starts a session in a second pane, to the right of the one you are in or
+ * under it, in the same folder and the same group, and pairs the two. A
+ * session that already has a pair keeps it: a split has two panes.
+ */
+export async function splitNew(way: SplitWay): Promise<void> {
+  const { selectedId, sessions, splits, openNextTo } = useAppStore.getState();
+  const here = sessions.find((session) => session.id === selectedId);
+  if (!here) {
+    await newSession(null);
+    return;
+  }
+  if (splitOf(splits, here.id) !== null) {
+    toast('A split has two panes. Unpair these two to split again.');
+    return;
+  }
+  const session = await window.api.sessions.create(here.groupId, currentPaneSize(), here.id);
+  openNextTo(session.id, way);
+}
+
+/** How Jump or a row's menu takes you to a session: just there, into the pane you are in, or into the pane next to it. */
+export type JumpHow = 'go' | 'here' | SplitWay;
+
+/**
+ * Goes to a session, and its pair comes with it. If it is in a collapsed
+ * group, the group opens so its row can be seen. `how` can instead put the
+ * session into the pair on screen: in the pane you are in, or the one next to it.
+ */
+export async function jumpTo(id: SessionId, how: JumpHow = 'go'): Promise<void> {
   const state = useAppStore.getState();
   const session = state.sessions.find((candidate) => candidate.id === id);
   if (!session) {
     return;
   }
-  state.select(id);
+  if (how === 'go') {
+    state.select(id);
+  } else {
+    // A pair lives in one group: a session that joins one comes to where it is, first.
+    const sectionOf = sectionIn(state.sessions, state.groups);
+    const mine = state.selectedId === null ? undefined : sectionOf(state.selectedId);
+    const joins = how !== 'here' || splitOf(state.splits, state.selectedId) !== null;
+    if (joins && mine !== undefined && sectionOf(id) !== mine) {
+      await window.api.sessions.move(id, mine);
+    }
+    if (how === 'here') {
+      state.putHere(id);
+    } else {
+      state.openNextTo(id, how);
+    }
+  }
   const group = state.groups.find((candidate) => candidate.id === session.groupId);
   if (group?.collapsed === true) {
     await window.api.groups.setCollapsed(group.id, false);
@@ -64,8 +108,10 @@ export async function askToCloseSession(id: SessionId): Promise<void> {
   await closeSession(id);
 }
 
+/** Moves a session to a group, or to none. The session it is paired with goes with it. */
 export async function moveSession(id: SessionId, groupId: GroupId | null): Promise<void> {
-  await window.api.sessions.move(id, groupId);
+  const partner = partnerOf(useAppStore.getState().splits, id);
+  await window.api.sessions.moveMany(partner === null ? [id] : [id, partner], groupId);
 }
 
 export async function renameSession(id: SessionId, name: string | null): Promise<void> {

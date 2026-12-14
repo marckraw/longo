@@ -3,7 +3,9 @@
 
 import { asc, eq } from 'drizzle-orm';
 import type { SessionScreen } from '@shared/ipc.ts';
+import { splitsSchema } from '@shared/schemas.ts';
 import type { RestorableSession } from '@shared/session-restore.ts';
+import type { Split } from '@shared/split.ts';
 import type { SessionId } from '@shared/types.ts';
 import type { Database } from './client.ts';
 import { sessions, settings } from './schema.ts';
@@ -20,6 +22,7 @@ export interface SavedSession extends SessionRecord {
 }
 
 const SELECTED_SESSION = 'selected-session';
+const SPLITS = 'splits';
 
 /** The saved sessions, oldest first: the order the sidebar lists them in. */
 export async function loadSavedSessions(db: Database): Promise<Array<SavedSession>> {
@@ -68,5 +71,27 @@ export async function saveSelectedSession(db: Database, id: SessionId | null): P
   await db
     .insert(settings)
     .values({ key: SELECTED_SESSION, value })
+    .onConflictDoUpdate({ target: settings.key, set: { value } });
+}
+
+/** The pairs of sessions there were when the app last ran. What cannot be read counts as none. */
+export async function loadSplits(db: Database): Promise<Array<Split>> {
+  const [row] = await db.select().from(settings).where(eq(settings.key, SPLITS));
+  if (row === undefined || row.value === '') {
+    return [];
+  }
+  try {
+    const read = splitsSchema.safeParse(JSON.parse(row.value));
+    return read.success ? read.data : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveSplits(db: Database, splits: ReadonlyArray<Split>): Promise<void> {
+  const value = JSON.stringify(splits);
+  await db
+    .insert(settings)
+    .values({ key: SPLITS, value })
     .onConflictDoUpdate({ target: settings.key, set: { value } });
 }

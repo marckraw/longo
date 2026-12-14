@@ -1,13 +1,17 @@
 import { resolve } from 'node:path';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase } from './client.ts';
 import type { OpenDatabase } from './client.ts';
+import { settings } from './schema.ts';
 import {
   deleteSavedSession,
   loadSavedSessions,
   loadSelectedSession,
+  loadSplits,
   saveScreens,
   saveSelectedSession,
+  saveSplits,
   saveSession,
 } from './sessions-repo.ts';
 import type { SessionRecord } from './sessions-repo.ts';
@@ -136,5 +140,27 @@ describe('sessions in the database', () => {
     expect(await loadSelectedSession(open.db)).toBe('b');
     await saveSelectedSession(open.db, null);
     expect(await loadSelectedSession(open.db)).toBeNull();
+  });
+
+  it('remembers which sessions are paired, or that none are', async () => {
+    expect(await loadSplits(open.db)).toEqual([]);
+    const pairs = [
+      { first: 'a', second: 'b', way: 'below', share: 0.6, alone: false },
+      { first: 'c', second: 'd', way: 'beside', share: 0.5, alone: true },
+    ] as const;
+    await saveSplits(open.db, pairs);
+    expect(await loadSplits(open.db)).toEqual(pairs);
+    await saveSplits(open.db, []);
+    expect(await loadSplits(open.db)).toEqual([]);
+  });
+
+  it('takes pairs it cannot read for none', async () => {
+    await open.db.insert(settings).values({ key: 'splits', value: '[{"first":"a"' });
+    expect(await loadSplits(open.db)).toEqual([]);
+    await open.db
+      .update(settings)
+      .set({ value: '[{"first":"a","second":"b","way":"across","share":0.5,"alone":false}]' })
+      .where(eq(settings.key, 'splits'));
+    expect(await loadSplits(open.db)).toEqual([]);
   });
 });

@@ -23,6 +23,7 @@ import type {
   settingsSchema,
   terminalSizeSchema,
 } from './schemas.ts';
+import type { Split } from './split.ts';
 import type { ToolkitApi } from './toolkit-api.ts';
 import type { DeletedGroup, GroupId, SessionId, SessionInfo } from './types.ts';
 
@@ -73,6 +74,8 @@ export interface AppApi {
     close: (id: SessionId) => Promise<void>;
     closeMany: (ids: Array<SessionId>) => Promise<void>;
     move: (id: SessionId, groupId: GroupId | null) => Promise<void>;
+    /** Moves several sessions to one group, or to none, in one step: a pair moves together */
+    moveMany: (ids: Array<SessionId>, groupId: GroupId | null) => Promise<void>;
     /** Gives a session a name that stays. Null, or an empty name, goes back to the automatic one. */
     rename: (id: SessionId, name: string | null) => Promise<void>;
     write: (id: SessionId, data: string) => void;
@@ -88,6 +91,8 @@ export interface AppApi {
     saveScreens: (screens: Array<SessionScreen>) => Promise<void>;
     /** Says which session is on screen, so the same one is after a restart */
     noteSelected: (id: SessionId | null) => void;
+    /** Says which sessions are paired, so the same pairs are there after a restart */
+    noteSplits: (splits: ReadonlyArray<Split>) => void;
     /** The app is about to quit, and asks what every terminal shows */
     onScreensWanted: (answer: () => Array<SessionScreen>) => Unsubscribe;
   };
@@ -176,6 +181,7 @@ export const channels = {
   sessionClose: 'session:close',
   sessionCloseMany: 'session:close-many',
   sessionMove: 'session:move',
+  sessionMoveMany: 'session:move-many',
   sessionRename: 'session:rename',
   sessionWrite: 'session:write',
   sessionResize: 'session:resize',
@@ -183,6 +189,7 @@ export const channels = {
   sessionRestored: 'session:restored',
   sessionSaveScreens: 'session:save-screens',
   sessionSelected: 'session:selected',
+  sessionSplits: 'session:splits',
   sessionScreensWanted: 'session:screens-wanted',
   sessionScreensAnswer: 'session:screens-answer',
   groupCreate: 'group:create',
