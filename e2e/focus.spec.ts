@@ -158,6 +158,31 @@ test('a focus is named, timed, filed and linked, and the sidebar shows it', asyn
   }
 });
 
+test('a long focus name is cut short in the dialog, which keeps its width', async () => {
+  const { app, page } = await launch();
+  try {
+    const long = 'Chaperone and the usedby tool: preparing to use it as a system controller';
+    await startFocus(page, long);
+    await finishNow(page);
+
+    await strip(page).click();
+    const dialog = page.getByRole('dialog');
+    const recents = dialog.locator('[data-recent-focuses]');
+    await expect(recents).toContainText(long);
+    await expect(dialog).toHaveCSS('opacity', '1');
+
+    // Nothing in the dialog is wider than the dialog: not the list, not the field.
+    const outer = await dialog.boundingBox();
+    for (const part of [recents, nameField(page), dialog.getByRole('button', { name: 'Start' })]) {
+      const box = await part.boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(outer!.x + outer!.width - 20);
+    }
+    await shot(page, 'focus-dialog-long-recent');
+  } finally {
+    await app.close();
+  }
+});
+
 test('when the time runs out the focus keeps counting, and you say what happened', async () => {
   const { app, page } = await launch();
   try {

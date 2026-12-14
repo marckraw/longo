@@ -2,6 +2,10 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.7.2
+
+- **A long focus name no longer breaks the focus dialog.** A long name under Recent pushed the field, the list and the Start button past the dialog's edge. The name is now cut short with "…", and no dialog can be made wider by what is in it.
+
 ## 0.7.1
 
 - **A Codex session that is still working says so.** Codex prints nothing while it waits on a long tool, and its row went to Done after a few quiet seconds, in the middle of the turn. longo. now reads the line Codex keeps at the foot of a turn ("esc to interrupt") and goes on saying Working, with the time, until that line is gone. The same holds for any agent that does not report its state in the window title.
