@@ -7,8 +7,12 @@
 #   fake-codex.sh                 starts a new conversation
 #   fake-codex.sh resume <id>     resumes one
 #   fake-codex.sh resume          shows its list, as Codex does when given no id
+#   fake-codex.sh wait            is in the middle of a turn, waiting on a long tool:
+#                                 the line Codex keeps at the foot of a turn stands,
+#                                 and nothing else is printed until a key is pressed.
+#                                 Then the turn ends, and the next key leaves.
 #
-# It waits for one keypress, then leaves.
+# Otherwise it waits for one keypress, then leaves.
 
 # It writes where CODEX_HOME says and nowhere else, so a run can never leave a
 # file among the conversations of the real Codex.
@@ -20,6 +24,18 @@ fi
 # The app names a program by how it was started, so start again under the name "codex".
 if [ -z "$FAKE_CODEX" ]; then
   FAKE_CODEX=1 exec -a codex /bin/bash "$0" "$@"
+fi
+
+if [ "$1" = wait ]; then
+  trap 'stty echo' EXIT
+  stty -echo
+  printf '• I reran the checks. The same issues remained.\n\n'
+  printf '• Awaiting scan results (7m 21s • esc to interrupt)'
+  IFS= read -rsn1 _
+  # The line goes when the turn is over.
+  printf '\r\033[K• The scan found nothing new.\n\n› Ask Codex to do anything\n'
+  IFS= read -rsn1 _
+  exit 0
 fi
 
 if [ "$1" = resume ] && [ -n "$2" ]; then

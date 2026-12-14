@@ -10,6 +10,7 @@ import type { Page } from '@playwright/test';
 import { launch, selectedSessionId, shot } from './app.ts';
 
 const fakeAgent = join(import.meta.dirname, 'fixtures', 'fake-agent.sh');
+const fakeCodex = join(import.meta.dirname, 'fixtures', 'fake-codex.sh');
 
 async function status(page: Page, id: string): Promise<{ state: string; agent: boolean }> {
   return page.evaluate((sessionId) => {
@@ -152,6 +153,36 @@ test('a turn that ends with a command still running is in the background, not do
     await page.keyboard.press('1');
     await expect.poll(() => status(page, id)).toMatchObject({ state: 'working' });
     await expect.poll(() => status(page, id), { timeout: 10_000 }).toMatchObject({ state: 'done' });
+    await expect(row).toContainText('Done');
+  } finally {
+    await app.close();
+  }
+});
+
+test('an agent that goes quiet in the middle of a turn is still working, while its screen says so', async () => {
+  // Codex prints nothing while it waits on a long tool. Only the line at the foot of its turn stands.
+  const codexHome = mkdtempSync(join(tmpdir(), 'longo-codex-'));
+  const { app, page } = await launch({ env: { CODEX_HOME: codexHome } });
+  try {
+    const id = await selectedSessionId(page);
+    const row = page.locator(`[data-session-row="${id}"]`);
+    await page.locator('[data-terminal-host]').click();
+    await page.keyboard.type(`'${fakeCodex}' wait`);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => status(page, id)).toEqual({ state: 'working', agent: true });
+    await expect(row.locator('[data-mark]')).toHaveAttribute('data-mark', 'codex');
+
+    // Far longer than the quiet that ends the turn of an agent with nothing on its screen.
+    await page.waitForTimeout(6000);
+    expect(await status(page, id)).toEqual({ state: 'working', agent: true });
+    await expect(row).toContainText('Working');
+    await shot(page, 'agent-quiet-but-working');
+
+    // The turn ends: the line goes, and then the quiet means done.
+    await page.keyboard.press('x');
+    await expect
+      .poll(() => status(page, id), { timeout: 10_000 })
+      .toEqual({ state: 'done', agent: true });
     await expect(row).toContainText('Done');
   } finally {
     await app.close();

@@ -178,3 +178,38 @@ export const failedRequestScreen: Array<string> = [
   '  me@mac:~/probe',
   '  ⏸ manual mode on · ← for agents',
 ];
+
+/**
+ * Codex 0.177 in the middle of a turn, waiting on a long tool, as it stood on
+ * 14 December 2026: for minutes it printed nothing, and this line was the only
+ * sign that the turn was still under way. Taken from a picture of the window.
+ */
+export const codexAwaitingScreen = [
+  '• I reran the checks on a checksum-verified copy of Node 26.15.0, the December security release. The same issues remained,',
+  '  including the malformed-token leak. The update is worth taking, and the CLI still needs its own fixes.',
+  '    ▸ 5 tool calls · Listed files in deep_discovery',
+  '',
+  '• Awaiting scan results (7m 21s • esc to interrupt)',
+  '  └ Tip: Use /side to start a side conversation in a fork without polluting the main thread.',
+  '',
+  '',
+  '› Ask Codex to do anything',
+  '',
+  '  GPT-6.3-Astra xhigh · ~/Projects/OpenSource/usedby · Audit CLI security',
+  '  ← for agents · ? for shortcuts                                              ⚠ 4 warnings · f2 to view',
+];
+
+/** The same conversation once the turn is over: the line is gone. */
+export const codexAtRestScreen = [
+  '• I reran the checks on a checksum-verified copy of Node 26.15.0, the December security release. The same issues remained,',
+  '  including the malformed-token leak. The update is worth taking, and the CLI still needs its own fixes.',
+  '    ▸ 5 tool calls · Listed files in deep_discovery',
+  '',
+  '• The scan found nothing new. To stop a turn you press esc to interrupt (it says so while it works).',
+  '',
+  '',
+  '› Ask Codex to do anything',
+  '',
+  '  GPT-6.3-Astra xhigh · ~/Projects/OpenSource/usedby · Audit CLI security',
+  '  ← for agents · ? for shortcuts                                              ⚠ 4 warnings · f2 to view',
+];

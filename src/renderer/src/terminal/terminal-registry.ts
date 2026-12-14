@@ -164,7 +164,7 @@ function create(id: SessionId): Entry {
     changed: false,
     asRestored: restored !== undefined,
     lastOutputSignal: 0,
-    reading: { asking: false, error: '' },
+    reading: { asking: false, error: '', busy: false },
     titleChanged: false,
     screenCheck: null,
   };
@@ -302,7 +302,9 @@ function readScreenSoon(id: SessionId, entry: Entry): void {
     entry.screenCheck = null;
     const reading = readScreen(screenRows(entry.terminal));
     const changed =
-      reading.asking !== entry.reading.asking || reading.error !== entry.reading.error;
+      reading.asking !== entry.reading.asking ||
+      reading.error !== entry.reading.error ||
+      reading.busy !== entry.reading.busy;
     if (changed || entry.titleChanged) {
       entry.reading = reading;
       entry.titleChanged = false;

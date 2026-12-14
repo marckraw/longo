@@ -142,6 +142,90 @@ function statesBetween(
   return [...new Set(states)];
 }
 
+describe('reduceStatus, with an agent that keeps a working line on screen and goes quiet', () => {
+  const codexStarted: [number, SessionSignal] = [1000, { type: 'foreground', foreground: 'codex' }];
+  const working: SessionSignal = { type: 'screen', asking: false, error: '', busy: true };
+  const resting: SessionSignal = { type: 'screen', asking: false, error: '', busy: false };
+  // A turn begins, and the screen is read as output pauses.
+  const turn = run([codexStarted, [3000, { type: 'output' }], [3200, working]]);
+
+  it('goes on working through a long silence while the line stands', () => {
+    const waiting = run(
+      [
+        [10_000, { type: 'tick' }],
+        [500_000, { type: 'tick' }],
+      ],
+      turn,
+    );
+    expect(waiting.state).toBe('working');
+    // Since the turn began, so the row says how long it has been going.
+    expect(waiting.since).toBe(3000);
+  });
+
+  it('is done once the line is gone and it is quiet', () => {
+    const over = run(
+      [
+        [500_000, { type: 'output' }],
+        [500_200, resting],
+        [500_300, { type: 'tick' }],
+        [503_000, { type: 'tick' }],
+      ],
+      turn,
+    );
+    expect(over.state).toBe('done');
+    expect(over.since).toBe(503_000);
+  });
+
+  it('is working again the moment the line is back, without waiting for more output', () => {
+    const done = run([[10_000, { type: 'tick' }]], run([codexStarted, [3000, { type: 'output' }]]));
+    expect(done.state).toBe('done');
+    expect(run([[20_000, working]], done).state).toBe('working');
+  });
+
+  it('leaves a question standing, and takes it back up when the turn goes on', () => {
+    const asked = run([[4000, { type: 'notification', message: 'Approve npm pack?' }]], turn);
+    expect(asked.state).toBe('needs-you');
+    // The agent redraws around its question: still a question.
+    expect(run([[4500, working]], { ...asked, busy: false }).state).toBe('needs-you');
+    // You answer, and the turn goes on in silence.
+    const answered = run(
+      [
+        [9000, { type: 'input' }],
+        [9600, { type: 'output' }],
+        [9800, working],
+      ],
+      asked,
+    );
+    expect(run([[60_000, { type: 'tick' }]], answered).state).toBe('working');
+  });
+
+  it('is working from the start when the line was on screen before the agent was noticed', () => {
+    const noticed = run([
+      [500, { type: 'output' }],
+      [700, working],
+      codexStarted,
+      [9000, { type: 'tick' }],
+    ]);
+    expect(noticed.state).toBe('working');
+  });
+
+  it('forgets the line when the agent is gone', () => {
+    const left = run([[9000, { type: 'foreground', foreground: 'zsh' }]], turn);
+    expect(left.busy).toBe(false);
+    expect(left.state).toBe('idle');
+  });
+
+  it('does not let the line overrule an agent that says what it is doing in its title', () => {
+    const titled = run([
+      agentStarted,
+      [2000, { type: 'title', title: '✳ Graph view' }],
+      [2500, working],
+      [5000, { type: 'tick' }],
+    ]);
+    expect(titled.state).toBe('done');
+  });
+});
+
 describe('reduceStatus, played what Claude Code really sent', () => {
   it('needs you for as long as a permission prompt is open, however much it redraws', () => {
     const seen = replay(permissionPrompt);
@@ -192,9 +276,14 @@ describe('reduceStatus, with an agent that says what it is doing in the title', 
     ...working,
     [3000, { type: 'title', title: '✳ Fix the build' }],
   ];
-  const nothingOnScreen: SessionSignal = { type: 'screen', asking: false, error: '' };
-  const promptOnScreen: SessionSignal = { type: 'screen', asking: true, error: '' };
-  const errorOnScreen: SessionSignal = { type: 'screen', asking: false, error: 'API Error: 529' };
+  const nothingOnScreen: SessionSignal = { type: 'screen', asking: false, error: '', busy: false };
+  const promptOnScreen: SessionSignal = { type: 'screen', asking: true, error: '', busy: false };
+  const errorOnScreen: SessionSignal = {
+    type: 'screen',
+    asking: false,
+    error: 'API Error: 529',
+    busy: false,
+  };
 
   it('keeps working through a long silence', () => {
     expect(run([...working, [60_000, { type: 'tick' }]]).state).toBe('working');
@@ -291,9 +380,14 @@ const says = (activity: 'busy' | 'idle' | 'left-running' | null): SessionSignal 
 });
 
 describe('reduceStatus, with an agent whose own record says what it is doing', () => {
-  const nothingOnScreen: SessionSignal = { type: 'screen', asking: false, error: '' };
-  const promptOnScreen: SessionSignal = { type: 'screen', asking: true, error: '' };
-  const errorOnScreen: SessionSignal = { type: 'screen', asking: false, error: 'API Error' };
+  const nothingOnScreen: SessionSignal = { type: 'screen', asking: false, error: '', busy: false };
+  const promptOnScreen: SessionSignal = { type: 'screen', asking: true, error: '', busy: false };
+  const errorOnScreen: SessionSignal = {
+    type: 'screen',
+    asking: false,
+    error: 'API Error',
+    busy: false,
+  };
   // A turn as Claude Code runs it: the record says busy while the spinner is up.
   const turnOver: Array<[number, SessionSignal]> = [
     agentStarted,

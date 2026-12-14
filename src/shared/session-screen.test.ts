@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readScreen } from './session-screen.ts';
 import {
+  codexAtRestScreen,
+  codexAwaitingScreen,
   failedRequestScreen,
   finishedTurnScreen,
   permissionPromptScreen,
@@ -9,15 +11,15 @@ import {
 
 describe('readScreen, on screens Claude Code really drew', () => {
   it('sees a permission prompt', () => {
-    expect(readScreen(permissionPromptScreen)).toEqual({ asking: true, error: '' });
+    expect(readScreen(permissionPromptScreen)).toEqual({ asking: true, error: '', busy: false });
   });
 
   it('sees a question', () => {
-    expect(readScreen(questionDialogScreen)).toEqual({ asking: true, error: '' });
+    expect(readScreen(questionDialogScreen)).toEqual({ asking: true, error: '', busy: false });
   });
 
   it('sees nothing in a turn that finished', () => {
-    expect(readScreen(finishedTurnScreen)).toEqual({ asking: false, error: '' });
+    expect(readScreen(finishedTurnScreen)).toEqual({ asking: false, error: '', busy: false });
   });
 
   it('sees the error a refused request ended with, past the hint floating above the box', () => {
@@ -25,6 +27,7 @@ describe('readScreen, on screens Claude Code really drew', () => {
     expect(readScreen(failedRequestScreen)).toEqual({
       asking: false,
       error: 'API Error: 400 Probe: this request was made to fail.',
+      busy: false,
     });
   });
 });
@@ -65,7 +68,50 @@ describe('readScreen', () => {
   });
 
   it('reads an empty screen, and one without the box, as nothing', () => {
-    expect(readScreen([])).toEqual({ asking: false, error: '' });
-    expect(readScreen(['∷ API Error: 400', '$ '])).toEqual({ asking: false, error: '' });
+    expect(readScreen([])).toEqual({ asking: false, error: '', busy: false });
+    expect(readScreen(['∷ API Error: 400', '$ '])).toEqual({
+      asking: false,
+      error: '',
+      busy: false,
+    });
+  });
+});
+
+describe('readScreen, on a turn under way', () => {
+  it('sees the line Codex keeps while it waits on a long tool', () => {
+    expect(readScreen(codexAwaitingScreen)).toEqual({ asking: false, error: '', busy: true });
+  });
+
+  it('sees no turn once the line is gone, whatever the transcript says about it', () => {
+    expect(readScreen(codexAtRestScreen).busy).toBe(false);
+  });
+
+  it("reads Claude Code's line the same way", () => {
+    expect(
+      readScreen(['', '✻ Wiring the graph view… (48s, esc to interrupt)', '', '> ']).busy,
+    ).toBe(true);
+    expect(
+      readScreen(['', '· Thinking… (1m 4s · ↓ 2.1k tokens · esc to interrupt)', '> ']).busy,
+    ).toBe(true);
+  });
+
+  it('does not take words far up the screen, or in the middle of a line, for it', () => {
+    const quoted = ['• It printed (7m 21s • esc to interrupt) and then went quiet.', '', '> '];
+    expect(readScreen(quoted).busy).toBe(false);
+    const farUp = [
+      '• Working (12s • esc to interrupt)',
+      ...Array.from({ length: 12 }, (_u, row) => `line ${row}`),
+    ];
+    expect(readScreen(farUp).busy).toBe(false);
+  });
+
+  it('gives way to a prompt, which is the more pressing thing to say', () => {
+    const prompt = [
+      '• Working (12s • esc to interrupt)',
+      '',
+      ' Do you want to proceed?',
+      ' Esc to cancel · Tab to amend',
+    ];
+    expect(readScreen(prompt)).toEqual({ asking: true, error: '', busy: false });
   });
 });

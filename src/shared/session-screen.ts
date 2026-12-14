@@ -1,14 +1,18 @@
-// Reads two facts off an agent's screen that it does not signal in any other
-// way: whether a prompt is waiting for an answer, and whether the last turn
-// ended in an error. Both are tied to how Claude Code draws its screen today
-// (version 2.1, December 2026); session-screen.test.ts holds screens it really
-// drew, so a change there shows up as a failing test.
+// Reads three facts off an agent's screen that it does not signal in any other
+// way: whether a prompt is waiting for an answer, whether the last turn ended
+// in an error, and whether a turn is under way. The first two are tied to how
+// Claude Code draws its screen today (version 2.1, December 2026), the third
+// to the line Codex (0.177) and Claude Code both keep at the foot of a turn;
+// session-screen.test.ts holds screens they really drew, so a change there
+// shows up as a failing test.
 
 export interface ScreenReading {
   /** True if the bottom of the screen is a prompt waiting for an answer */
   asking: boolean;
   /** The error the last turn ended with, or '' */
   error: string;
+  /** True if the foot of the screen shows a turn under way: a line that offers "esc to interrupt" */
+  busy: boolean;
 }
 
 /** How many of the last lines are looked at for a prompt's line of key hints. */
@@ -59,8 +63,30 @@ function lastTurnError(rows: ReadonlyArray<string>): string {
   return [error, ...block.slice(1)].join(' ').replaceAll(/\s+/g, ' ');
 }
 
+/** How many of the last lines are looked at for the line an agent keeps while it works. */
+const WORKING_LINES = 10;
+/**
+ * The line an agent keeps at the foot of a turn: how long it has been going
+ * and the way to stop it, as in "(7m 21s • esc to interrupt)". Codex keeps it
+ * standing while it waits on a long tool and prints nothing else.
+ */
+const WORKING_LINE = /\(\S[^()]*\d+s\b[^()]*\besc to interrupt\)\s*$/i;
+
+/**
+ * True while a turn is under way. Only the foot of the screen counts, and only
+ * a line that ends in the hint: the same words further up, or in the middle of
+ * a line, are somebody quoting them.
+ */
+function isBusy(lines: ReadonlyArray<string>): boolean {
+  return lines
+    .filter((line) => line !== '')
+    .slice(-WORKING_LINES)
+    .some((line) => WORKING_LINE.test(line));
+}
+
 /** `lines` is the screen from top to bottom, one string per row. */
 export function readScreen(lines: ReadonlyArray<string>): ScreenReading {
-  const asking = isAsking(lines.map((line) => line.trim()));
-  return { asking, error: asking ? '' : lastTurnError(lines) };
+  const trimmed = lines.map((line) => line.trim());
+  const asking = isAsking(trimmed);
+  return { asking, error: asking ? '' : lastTurnError(lines), busy: !asking && isBusy(trimmed) };
 }

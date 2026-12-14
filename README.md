@@ -85,6 +85,10 @@ e2e            Playwright tests that start the real app.
 - **Session state** (working, needs you, done) is worked out in `src/shared/session-state.ts`
   from what a terminal can see: which program is in the foreground, whether it is
   printing, and whether it sent a notification.
+- **An agent that says nothing in the window title**, as Codex does, is working while it
+  prints and done once it goes quiet, unless the foot of its screen still shows a turn
+  under way: the line that offers "esc to interrupt" (`src/shared/session-screen.ts`).
+  Codex prints nothing while it waits on a long tool, and that line is the only sign.
 - **The marker** at the start of a row says what runs in the session and how it is
   going. An agent has its own mark, in the colour of its state; a command you ran has a
   triangle; a shell at its prompt has a chevron. Which program is an agent is one list,

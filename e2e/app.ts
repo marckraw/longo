@@ -134,6 +134,7 @@ export async function pinStatus(
         titleSays: null,
         titleAt: 0,
         asking: false,
+        busy: false,
         error: '',
         workedAt: 0,
         record: null,

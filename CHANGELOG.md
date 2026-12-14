@@ -2,6 +2,10 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.7.1
+
+- **A Codex session that is still working says so.** Codex prints nothing while it waits on a long tool, and its row went to Done after a few quiet seconds, in the middle of the turn. longo. now reads the line Codex keeps at the foot of a turn ("esc to interrupt") and goes on saying Working, with the time, until that line is gone. The same holds for any agent that does not report its state in the window title.
+
 ## 0.7.0
 
 - **See which agent runs where.** The marker at the start of a row is now the agent's own mark: Claude Code, Codex, Gemini or Antigravity, and a robot for any other agent. Its colour says how the agent is going, as before: working, needs you, done or failed.
