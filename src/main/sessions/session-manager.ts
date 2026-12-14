@@ -3,27 +3,41 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 import { spawn } from 'node-pty';
 import type { IPty } from 'node-pty';
 import { STARTING_SIZE } from '@shared/ipc.ts';
 import type { TerminalSize } from '@shared/ipc.ts';
 import { tidySessionName } from '@shared/session-labels.ts';
-import type { RestorableSession } from '@shared/session-restore.ts';
+import { typedCommand } from '@shared/running-command.ts';
+import { codexResume } from '@shared/session-restore.ts';
+import type { RestorableSession, RestoreAction } from '@shared/session-restore.ts';
 import type { GroupId, SessionId, SessionInfo } from '@shared/types.ts';
 import { log } from '../logger.ts';
 import { readRunningCopy } from './claude-conversations.ts';
+import { codexConversations, namedConversation, readCodexThreads } from './codex-conversations.ts';
 import {
   foregroundProcessOf,
   readProcessTable,
+  readStartTimes,
   readWorkingFolders,
   settledForeground,
 } from './foreground.ts';
+import type { ForegroundProcess } from './foreground.ts';
 
 interface LiveSession {
   info: SessionInfo;
-  /** The conversation its agent holds, as far as is known, or null with no agent running */
+  /** The conversation its Claude Code holds, as far as is known, or null with none running */
   conversation: string | null;
+  /** What it has in the foreground, as it would be typed, or null while its shell is idle */
+  running: string | null;
+  /** The program and command line `running` was worked out from, so it is worked out once */
+  runningFrom: string;
+  /**
+   * A command that was typed at its prompt after a restart and left for you.
+   * It stays what the session "was running" until you press Enter or clear the line.
+   */
+  offered: string | null;
   /**
    * Until when a conversation is kept although no agent is seen: the agent that
    * was asked to resume it takes a moment to start.
@@ -66,12 +80,13 @@ export interface SessionManager {
   ) => SessionInfo;
   /**
    * Brings back a session from before a restart: the same session, with a new
-   * shell. `run` is typed into that shell once it is ready, to resume its agent.
+   * shell. Once that shell is ready, what the session was running is run in it
+   * again, or typed at its prompt and left for you: see restoreAction.
    */
   restore: (
     session: RestorableSession,
     size: TerminalSize | null,
-    run: string | null,
+    action: RestoreAction,
   ) => SessionInfo;
   /**
    * Says the window is listening. Until then what the sessions print is held
@@ -110,12 +125,26 @@ const READY_QUIET_MS = 400;
 const READY_WAIT_MS = 8000;
 /** How long an agent gets to start after it was asked to resume. */
 const RESUME_GRACE_MS = 20_000;
-/** The one agent whose conversations can be told and resumed, for now. */
+/** The agent that keeps a record of its conversation by process. */
 const RESUMABLE_AGENT = 'claude';
+/** The agent whose conversation is told from its files. */
+const CODEX = 'codex';
+/** How often Codex's files are read again while a Codex is running. */
+const CODEX_READ_MS = 10_000;
+/** Typing any of these ends an offer: Enter, Control C, Control D, Control U. */
+const ANSWERS_AN_OFFER = ['\r', '\u0003', '\u0004', '\u0015'];
 
 function isFolder(path: string): boolean {
   try {
     return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
   } catch {
     return false;
   }
@@ -176,11 +205,15 @@ export function createSessionManager(events: SessionEvents): SessionManager {
   /** Keeps the part of a session that outlives the app. */
   const save = (session: LiveSession): void => {
     const { id, groupId, givenName, cwd, createdAt } = session.info;
-    events.onSave({ id, groupId, givenName, cwd, createdAt, conversation: session.conversation });
+    const { conversation, running } = session;
+    events.onSave({ id, groupId, givenName, cwd, createdAt, conversation, running });
   };
 
-  /** Types a command into a session's shell once the shell has started and gone quiet. */
-  const typeWhenReady = (session: LiveSession, command: string): void => {
+  /**
+   * Types a command into a session's shell once the shell has started and gone
+   * quiet. With `enter` it is run; without, it is left at the prompt.
+   */
+  const typeWhenReady = (session: LiveSession, command: string, enter: boolean): void => {
     let typed = false;
     let quiet: NodeJS.Timeout | null = null;
     const type = (): void => {
@@ -194,7 +227,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       clearTimeout(waited);
       heard.dispose();
       if (sessions.get(session.info.id) === session && !closing) {
-        session.pty.write(`${command}\r`);
+        session.pty.write(enter ? `${command}\r` : command);
       }
     };
     const heard = session.pty.onData(() => {
@@ -220,10 +253,14 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       env: shellEnvironment(),
     });
     const shellName = basename(shell);
-    const { conversation, ...kept } = record;
+    const { conversation, running, ...kept } = record;
     const session: LiveSession = {
       info: { ...kept, shellName, foreground: shellName, resumed, agentSays: null },
       conversation,
+      // Kept as it was until the new shell has been looked at.
+      running,
+      runningFrom: '',
+      offered: null,
       resumingUntil: 0,
       agentSeen: false,
       pty,
@@ -247,6 +284,70 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     return session;
   };
 
+  /** The conversation each session's Codex holds, as last worked out, and for which Codexes. */
+  let codexHeld = new Map<string, string | null>();
+  let codexSeen = '';
+  let codexReadAt = 0;
+
+  /**
+   * Which conversation the Codex in each session holds. Codex's files are only
+   * read while one is running, and then only every few seconds.
+   */
+  const readCodexHeld = async (
+    codexes: ReadonlyArray<{ session: LiveSession; leader: ForegroundProcess; folder: string }>,
+  ): Promise<void> => {
+    const seen = codexes.map(({ session, leader }) => `${session.info.id}:${leader.pid}`).join();
+    if (seen === codexSeen && Date.now() - codexReadAt < CODEX_READ_MS) {
+      return;
+    }
+    codexSeen = seen;
+    codexReadAt = Date.now();
+    if (codexes.length === 0) {
+      codexHeld = new Map();
+      return;
+    }
+    const starts = await readStartTimes(codexes.map(({ leader }) => leader.pid));
+    const running = codexes.flatMap(({ session, leader, folder }) => {
+      const startedAt = starts.get(leader.pid);
+      const named = namedConversation(leader.commandLine);
+      return startedAt === undefined ? [] : [{ key: session.info.id, folder, startedAt, named }];
+    });
+    const earliest = Math.min(...running.map((codex) => codex.startedAt));
+    codexHeld = codexConversations(
+      running,
+      running.length === 0 ? [] : await readCodexThreads(earliest),
+    );
+  };
+
+  /** What a session has in the foreground, as it would be typed again after a restart. */
+  const whatRuns = (
+    session: LiveSession,
+    leader: ForegroundProcess | null,
+    settled: boolean,
+    starting: boolean,
+    cwd: string,
+  ): string | null => {
+    if (leader === null || !settled) {
+      return session.running;
+    }
+    const name = leader.name.toLocaleLowerCase();
+    if (leader.name === session.info.shellName) {
+      // An idle shell runs nothing, unless something is waiting at its prompt
+      // for you, or is still on its way there.
+      return starting ? session.running : session.offered;
+    }
+    if (name === CODEX) {
+      const held = codexHeld.get(session.info.id);
+      return codexResume(held === undefined ? namedConversation(leader.commandLine) : held);
+    }
+    const from = `${leader.pid} ${leader.commandLine}`;
+    if (from !== session.runningFrom) {
+      session.runningFrom = from;
+      return typedCommand(leader, (path) => isFile(isAbsolute(path) ? path : join(cwd, path)));
+    }
+    return session.running;
+  };
+
   const poll = async (): Promise<void> => {
     if (sessions.size === 0) {
       return;
@@ -254,16 +355,23 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     const live = [...sessions.values()];
     const pids = live.map((session) => session.pty.pid);
     const [table, folders] = await Promise.all([readProcessTable(), readWorkingFolders(pids)]);
+    const leaders = live.map((session) => foregroundProcessOf(session.pty.pid, table));
     // What each session's agent is working on, and what it says it is doing,
     // read from the agent's own records.
     const conversations = await Promise.all(
-      live.map(async (session) => {
-        const running = foregroundProcessOf(session.pty.pid, table);
-        return running?.name.toLocaleLowerCase() === RESUMABLE_AGENT
+      leaders.map(async (running) =>
+        running?.name.toLocaleLowerCase() === RESUMABLE_AGENT
           ? { agent: true, ...(await readRunningCopy(running.pid)) }
-          : { agent: false, conversation: null, activity: null };
-      }),
+          : { agent: false, conversation: null, activity: null },
+      ),
     );
+    await readCodexHeld(
+      live.flatMap((session, index) => {
+        const leader = leaders[index];
+        const folder = folders.get(session.pty.pid) ?? session.info.cwd;
+        return leader?.name.toLocaleLowerCase() === CODEX ? [{ session, leader, folder }] : [];
+      }),
+    ).catch((error: unknown) => log.warn('Could not read which conversation a Codex holds', error));
     if (closing) {
       return;
     }
@@ -272,7 +380,8 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       if (sessions.get(session.info.id) !== session) {
         continue;
       }
-      const seenNow = foregroundProcessOf(session.pty.pid, table)?.name ?? session.info.foreground;
+      const leader = leaders[index] ?? null;
+      const seenNow = leader?.name ?? session.info.foreground;
       const foreground = settledForeground(
         session.info.foreground,
         session.lastSeenForeground,
@@ -282,18 +391,24 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       session.lastSeenForeground = seenNow;
       const cwd = folders.get(session.pty.pid) ?? session.info.cwd;
       const found = conversations[index] ?? { agent: false, conversation: null, activity: null };
+      // An agent the app resumes: Claude Code, by its own record, or Codex.
+      const holdsAgent = found.agent || leader?.name.toLocaleLowerCase() === CODEX;
       // An agent that was asked to resume keeps its conversation while it starts,
       // and one whose records cannot be read keeps the one it was resumed with.
-      const starting = !found.agent && Date.now() < session.resumingUntil;
+      const starting = !holdsAgent && Date.now() < session.resumingUntil;
+      // So does one whose command is waiting at the prompt for you: with Resume
+      // agents back on, the next restart runs it.
+      const waiting = !holdsAgent && session.offered !== null;
       const conversation =
-        starting || (found.agent && found.conversation === null)
+        starting || waiting || (found.agent && found.conversation === null)
           ? session.conversation
           : found.conversation;
+      const running = whatRuns(session, leader, seenNow === foreground, starting, cwd);
       const moved = cwd !== session.info.cwd;
-      const turned = conversation !== session.conversation;
-      session.agentSeen ||= found.agent;
+      const turned = conversation !== session.conversation || running !== session.running;
+      session.agentSeen ||= holdsAgent;
       // A resumed agent that has gone, or never came, is not what this session holds any more.
-      const resumed = session.info.resumed && (found.agent || (!session.agentSeen && starting));
+      const resumed = session.info.resumed && (holdsAgent || (!session.agentSeen && starting));
       // A record that could not be read this once, or says something new, changes
       // nothing: the agent is still there, and was doing what it last said.
       const agentSays = found.agent ? (found.activity ?? session.info.agentSays) : null;
@@ -307,6 +422,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
         changed = true;
       }
       session.conversation = conversation;
+      session.running = running;
       if (moved || turned) {
         save(session);
       }
@@ -336,17 +452,21 @@ export function createSessionManager(events: SessionEvents): SessionManager {
           cwd: beside !== undefined && isFolder(beside) ? beside : homedir(),
           createdAt: Date.now(),
           conversation: null,
+          running: null,
         },
         size,
         false,
       ).info;
     },
 
-    restore: (record, size, run) => {
-      const session = start(record, size, run !== null);
-      if (run !== null) {
+    restore: (record, size, action) => {
+      const session = start(record, size, action.run !== null);
+      if (action.run !== null) {
         session.resumingUntil = Date.now() + RESUME_GRACE_MS;
-        typeWhenReady(session, run);
+        typeWhenReady(session, action.run, true);
+      } else if (action.offer !== null) {
+        session.offered = action.offer;
+        typeWhenReady(session, action.offer, false);
       }
       return session.info;
     },
@@ -366,7 +486,16 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     },
 
     write: (id, data) => {
-      sessions.get(id)?.pty.write(data);
+      const session = sessions.get(id);
+      if (!session) {
+        return;
+      }
+      // Running the line that was offered, or clearing it, ends the offer. The
+      // answers a terminal gives a program by itself hold none of these keys.
+      if (session.offered !== null && ANSWERS_AN_OFFER.some((key) => data.includes(key))) {
+        session.offered = null;
+      }
+      session.pty.write(data);
     },
 
     resize: (id, size) => {

@@ -231,13 +231,25 @@ with the same one on screen. Each gets a new shell in the folder the old one was
 in, under what its screen showed before. A faint line marks where the old screen
 ends.
 
-A session that was running Claude Code when the app quit starts it again and resumes
-its conversation: the app types `claude --resume <conversation>` into the new shell
-once the shell is ready. Such a session starts with a clean screen, because the agent
-draws its conversation again. Nothing else that was running is started again. Resume
-agents can be switched off in Settings (Command comma); sessions then come back as
-shells under their old screens. For a session that held Claude Code that is only the
-shell's own lines, not the conversation: see the next list.
+What a session had in the foreground when the app quit comes back with it, in one of
+two ways.
+
+- **An agent the app knows how to resume is run again.** A session that was running
+  Claude Code or Codex starts it again with its conversation: the app types
+  `claude --resume <conversation>` or `codex resume <conversation>` into the new shell
+  once the shell is ready. Such a session starts with a clean screen, because the agent
+  draws its conversation again. Resume agents can be switched off in Settings (Command
+  comma); the command is then typed and left, as for any other program.
+- **Any other program is offered, never run.** Its command is typed at the new prompt
+  and left there, and the line under the old screen says so: "It was running pnpm dev.
+  Press Enter to run it again." A server, a deploy or a script can do something you did
+  not mean to do twice, so running it is yours to decide. An offer you leave alone is
+  made again after the next restart; Enter, Control C or Control U answers it.
+
+The command is the one macOS has on record for the program, written the short way:
+`pnpm dev`, not `node` and the path pnpm lives at. It is not always letter for letter
+what you typed: quotes are lost, and so is the rest of a pipeline. That is one more
+reason it is shown and not run.
 
 - A session is saved when it starts and whenever its group, name or folder changes,
   and forgotten when it ends. So sessions come back after a crash too.
@@ -251,18 +263,26 @@ shell's own lines, not the conversation: see the next list.
 - A session you have not typed into since it was restored keeps the screen it had.
 - If a session's folder has gone, it starts in the home folder. If its group has
   gone, it has no group.
-- Which conversation an agent holds is read from the file Claude Code keeps for each
+- Which conversation Claude Code holds is read from the file it keeps for each
   running copy of itself (`~/.claude/sessions/<process id>.json`), every time the app
   looks at what its sessions are running. This is tied to how Claude Code works today:
-  where that file is missing, the session comes back as a shell.
-- Only an agent that is running when the app quits is resumed, only Claude Code, and
-  without the options it was started with.
+  where that file is missing, the session comes back with `claude` at its prompt.
+- Codex keeps no such record by process. It keeps one file for each conversation
+  (`~/.codex/sessions/<year>/<month>/<day>/rollout-…-<conversation>.jsonl`), which says
+  the folder it was started in and is written to as the conversation goes on. So with
+  one Codex in a folder, its conversation is the one in that folder written to most
+  recently since that Codex started. With two in the same folder there is no telling
+  them apart: each has only the conversation its own command line names, and otherwise
+  comes back with `codex resume`, which makes Codex show its list for the folder.
+- Only what is in the foreground when the app quits comes back: not what a shell runs
+  in the background, and not the options an agent was started with.
 
-The rules are in `src/shared/session-restore.ts`, the saving in
-`src/main/db/sessions-repo.ts`, putting a screen back in
+The rules are in `src/shared/session-restore.ts` and `src/shared/running-command.ts`, the
+saving in `src/main/db/sessions-repo.ts`, putting a screen back in
 `src/renderer/src/terminal/terminal-registry.ts`, and reading an agent's conversation in
-`src/main/sessions/claude-conversations.ts`. The QA run restarts the real app to check
-all of it, with a stand-in for Claude Code (`e2e/fixtures/fake-claude.sh`).
+`src/main/sessions/claude-conversations.ts` and `src/main/sessions/codex-conversations.ts`.
+The QA run restarts the real app to check all of it, with stand-ins for Claude Code and
+Codex (`e2e/fixtures/fake-claude.sh`, `e2e/fixtures/fake-codex.sh`).
 
 ## Releasing
 
@@ -337,7 +357,9 @@ sessions themselves come back. An update you ignore is installed the next time y
   answers, not what a running conversation was given.
 - Split panes. The designs have the buttons; the glossary's open list has the question.
 - Jump does not find groups, or what is on a session's screen.
-- Resuming any agent but Claude Code, or with the options it was started with.
+- Resuming any agent but Claude Code and Codex, or with the options it was started with.
+- An exact record of what was typed, for the command a restored session is offered. It
+  would need the app to hook into the shell.
 - Settings holds one setting. The terminal's font size is not one yet.
 - A notification when an agent simply finishes. Only needing you and failing send one.
 - Closing a shell that is running something, such as a dev server, does not ask first.

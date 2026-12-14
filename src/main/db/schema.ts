@@ -32,8 +32,10 @@ export const sessions = sqliteTable('sessions', {
   cwd: text('cwd').notNull(),
   /** In ms. It is what orders the sidebar, so it is kept exactly. */
   createdAt: integer('created_at').notNull(),
-  /** The conversation the session's agent held when it was last seen, to resume it by */
+  /** The conversation the session's Claude Code held when it was last seen, to resume it by */
   conversation: text('conversation'),
+  /** What the session had in the foreground when it was last seen, as it would be typed */
+  running: text('running'),
   /** What the session's terminal showed when it was last saved, as text a terminal can replay */
   screen: text('screen'),
   /** The size of the terminal `screen` was taken from, so it can be replayed at that size */

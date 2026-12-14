@@ -2,6 +2,12 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.5.0
+
+- **Codex comes back after a restart.** A session that was running Codex starts it again with the conversation it had, as Claude Code already did. When longo. cannot tell which conversation it was, Codex shows its own list.
+- **What else was running is offered again.** A session that was running anything else, such as a dev server, gets its command typed at the new prompt, and the line above says so. Press Enter to run it. longo. never runs it for you.
+- **Codex is called Codex.** Where Codex is installed in a folder with a space in its name, its session was named after part of that folder and was not treated as an agent. It is now.
+
 ## 0.4.0
 
 - **See what your agent has.** The pane bar says how many skills and MCP servers the agent in a session has. Command I opens the list beside the terminal, by where each thing comes from: the folder, your own settings, a plugin, your account or the agent itself. Type to find one, press Enter to read what it is for.

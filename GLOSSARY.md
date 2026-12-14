@@ -37,7 +37,10 @@ A session with no agent in the foreground. It may be idle at the prompt or runni
 The agent's own record of one piece of work: the thing Claude Code calls a "session" and resumes with `--continue`. We call it a conversation so that "session" keeps a single meaning. One session can hold several conversations over its life, one after another.
 
 **Resume**
-Starting a restored session's agent again with the conversation it had. It happens by itself after a restart, for a session whose agent was running when the app quit, unless Resume agents is switched off in Settings. Only Claude Code is resumed for now. A session whose agent resumes starts with a clean screen, because the agent draws its conversation again.
+Starting a restored session's agent again with the conversation it had. It happens by itself after a restart, for a session whose agent was running when the app quit, unless Resume agents is switched off in Settings. Claude Code and Codex are resumed. A session whose agent resumes starts with a clean screen, because the agent draws its conversation again.
+
+**Offer**
+A command typed at a restored session's prompt and left for you: what the session was running when the app quit. The app runs nothing but an agent it resumes; everything else is offered. Enter runs an offer, and clearing the line turns it down.
 
 **Topic**
 The short title an agent gives its current conversation, such as "Graph view". An agent session's row is named after its topic.

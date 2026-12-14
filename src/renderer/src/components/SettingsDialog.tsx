@@ -63,13 +63,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <ul className="flex flex-col rounded-lg border border-line bg-surface-terminal p-1">
             <SettingRow
               name="Resume agents"
-              does="A session that was running Claude Code starts it again and picks up its conversation."
+              does="A session that was running Claude Code or Codex starts it again and picks up its conversation."
               on={settings.resumeAgents}
               onChange={(resumeAgents) => change({ resumeAgents })}
             />
           </ul>
           <p className="text-xs font-medium text-ink-faint">
-            Your sessions always come back. This only decides whether their agents do.
+            Your sessions always come back. With this off, the command is typed and left for you.
           </p>
         </section>
 

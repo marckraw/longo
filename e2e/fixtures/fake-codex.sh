@@ -1,0 +1,51 @@
+#!/bin/bash
+# Stands in for Codex in QA runs of session restore. Like Codex, it keeps one
+# file for each conversation, which says the folder it was started in and is
+# written to as the conversation goes on, and it takes `resume <conversation>`
+# to pick one up again.
+#
+#   fake-codex.sh                 starts a new conversation
+#   fake-codex.sh resume <id>     resumes one
+#   fake-codex.sh resume          shows its list, as Codex does when given no id
+#
+# It waits for one keypress, then leaves.
+
+# It writes where CODEX_HOME says and nowhere else, so a run can never leave a
+# file among the conversations of the real Codex.
+if [ -z "$CODEX_HOME" ]; then
+  echo 'fake-codex.sh needs CODEX_HOME to point at a throwaway folder' >&2
+  exit 1
+fi
+
+# The app names a program by how it was started, so start again under the name "codex".
+if [ -z "$FAKE_CODEX" ]; then
+  FAKE_CODEX=1 exec -a codex /bin/bash "$0" "$@"
+fi
+
+if [ "$1" = resume ] && [ -n "$2" ]; then
+  conversation=$2
+  echo "Fake Codex resumed conversation $conversation"
+elif [ "$1" = resume ]; then
+  conversation=
+  echo 'Fake Codex shows its list of conversations'
+else
+  conversation=$(uuidgen | tr 'A-Z' 'a-z')
+  echo "Fake Codex started conversation $conversation"
+fi
+
+if [ -n "$conversation" ]; then
+  day="$CODEX_HOME/sessions/$(date +%Y/%m/%d)"
+  file=$(find "$CODEX_HOME/sessions" -name "rollout-*-$conversation.jsonl" 2>/dev/null | head -1)
+  if [ -z "$file" ]; then
+    mkdir -p "$day"
+    file="$day/rollout-$(date +%Y-%m-%dT%H-%M-%S)-$conversation.jsonl"
+    printf '{"type":"session_meta","payload":{"id":"%s","cwd":"%s","originator":"codex-tui","source":"cli"}}\n' \
+      "$conversation" "$PWD" >"$file"
+  fi
+  # A conversation that goes on is written to.
+  printf '{"type":"response_item","payload":{}}\n' >>"$file"
+fi
+
+trap 'stty echo' EXIT
+stty -echo
+IFS= read -rsn1 _

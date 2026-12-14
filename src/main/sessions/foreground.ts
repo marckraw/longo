@@ -5,6 +5,7 @@
 import { execFile } from 'node:child_process';
 import { basename } from 'node:path';
 import { promisify } from 'node:util';
+import { programOf } from '@shared/running-command.ts';
 
 const run = promisify(execFile);
 
@@ -13,10 +14,30 @@ interface ProcessRow {
   /** The process group in the foreground of this process's terminal */
   foregroundGroup: number;
   command: string;
+  /**
+   * How the program was started: its own name or path, in one piece even when
+   * it has spaces in it. '' if that is not known.
+   */
+  executable: string;
 }
 
-/** Reads `ps -o pid=,tpgid=,command=` output. */
-export function parseProcessTable(output: string): Map<number, ProcessRow> {
+/** Reads `ps -o pid=,comm=` output: how each process was started, which may have spaces in it. */
+export function parseExecutables(output: string): Map<number, string> {
+  const executables = new Map<number, string>();
+  for (const line of output.split('\n')) {
+    const match = /^\s*(?<pid>\d+)\s+(?<executable>.+)$/.exec(line);
+    if (match?.groups) {
+      executables.set(Number(match.groups['pid']), (match.groups['executable'] ?? '').trimEnd());
+    }
+  }
+  return executables;
+}
+
+/** Reads `ps -o pid=,tpgid=,command=` output. `executables` is what parseExecutables read. */
+export function parseProcessTable(
+  output: string,
+  executables: ReadonlyMap<number, string> = new Map(),
+): Map<number, ProcessRow> {
   const rows = new Map<number, ProcessRow>();
   for (const line of output.split('\n')) {
     const match = /^\s*(?<pid>\d+)\s+(?<group>-?\d+)\s+(?<command>.+)$/.exec(line);
@@ -29,6 +50,7 @@ export function parseProcessTable(output: string): Map<number, ProcessRow> {
       pid,
       foregroundGroup: Number(groups['group']),
       command: groups['command'] ?? '',
+      executable: executables.get(pid) ?? '',
     });
   }
   return rows;
@@ -52,17 +74,33 @@ export function foregroundOf(shellPid: number, table: Map<number, ProcessRow>): 
   return foregroundProcessOf(shellPid, table)?.name ?? null;
 }
 
-/** The same program, with its process id: what an agent's own records are filed under. */
+/** The program in the foreground of a session's terminal. */
+export interface ForegroundProcess {
+  /** Its process id: what an agent's own records are filed under */
+  pid: number;
+  name: string;
+  executable: string;
+  commandLine: string;
+}
+
+/** The same program, with its process id and its whole command line. */
 export function foregroundProcessOf(
   shellPid: number,
   table: Map<number, ProcessRow>,
-): { pid: number; name: string } | null {
+): ForegroundProcess | null {
   const shell = table.get(shellPid);
   if (!shell) {
     return null;
   }
   const leader = table.get(shell.foregroundGroup) ?? shell;
-  return { pid: leader.pid, name: programName(leader.command) };
+  const { executable, command: commandLine } = leader;
+  return {
+    pid: leader.pid,
+    // A path with a space in it, as under "Application Support", is still one program.
+    name: executable === '' ? programName(commandLine) : programOf({ executable, commandLine }),
+    executable,
+    commandLine,
+  };
 }
 
 /** Reads `lsof -a -d cwd -Fpn` output into a folder per process id. */
@@ -80,8 +118,42 @@ export function parseWorkingFolders(output: string): Map<number, string> {
 }
 
 export async function readProcessTable(): Promise<Map<number, ProcessRow>> {
-  const { stdout } = await run('ps', ['-ax', '-o', 'pid=,tpgid=,command=']);
-  return parseProcessTable(stdout);
+  // Two readings, because each column that can hold spaces has to come last.
+  const [whole, started] = await Promise.all([
+    run('ps', ['-ax', '-o', 'pid=,tpgid=,command=']),
+    run('ps', ['-ax', '-o', 'pid=,comm=']),
+  ]);
+  return parseProcessTable(whole.stdout, parseExecutables(started.stdout));
+}
+
+/** Reads `ps -o pid=,lstart=` output into when each process started, in ms. */
+export function parseStartTimes(output: string): Map<number, number> {
+  const times = new Map<number, number>();
+  for (const line of output.split('\n')) {
+    const match = /^\s*(?<pid>\d+)\s+(?<started>\S.*)$/.exec(line);
+    const started = Date.parse(match?.groups?.['started'] ?? '');
+    if (match?.groups && Number.isFinite(started)) {
+      times.set(Number(match.groups['pid']), started);
+    }
+  }
+  return times;
+}
+
+/** When each of these processes started. One that has gone is left out. */
+export async function readStartTimes(pids: ReadonlyArray<number>): Promise<Map<number, number>> {
+  if (pids.length === 0) {
+    return new Map();
+  }
+  try {
+    const { stdout } = await run('ps', ['-o', 'pid=,lstart=', '-p', pids.join(',')], {
+      // The date is read back by its English names.
+      env: { ...process.env, LC_ALL: 'C' },
+    });
+    return parseStartTimes(stdout);
+  } catch {
+    // ps exits with an error when none of them is there any more.
+    return new Map();
+  }
 }
 
 export async function readWorkingFolders(pids: Array<number>): Promise<Map<number, string>> {

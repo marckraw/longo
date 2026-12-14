@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  codexResume,
   isConversationId,
+  offeredNotice,
+  restoreAction,
   restoredNotice,
   restorePlan,
   resumeCommand,
@@ -16,6 +19,7 @@ const graph: RestorableSession = {
   cwd: '/Users/me/Projects/ef-brain',
   createdAt: 100,
   conversation: '50cd4769-7121-4094-afe0-1ef04f3a6f40',
+  running: 'claude',
 };
 const shell: RestorableSession = {
   id: 'b',
@@ -24,6 +28,7 @@ const shell: RestorableSession = {
   cwd: '/Users/me/Downloads',
   createdAt: 200,
   conversation: null,
+  running: null,
 };
 const everyFolder = (): boolean => true;
 
@@ -53,6 +58,82 @@ describe('restorePlan', () => {
   it('carries over nothing but what a session keeps', () => {
     const saved = { ...shell, screen: 'ls\r\n', screenSavedAt: 300 };
     expect(restorePlan([saved], [], everyFolder, home)).toEqual([shell]);
+  });
+});
+
+describe('what a restored session gets back', () => {
+  const id = '50cd4769-7121-4094-afe0-1ef04f3a6f40';
+  const codex = '01a2745d-e282-7491-aaf3-866685737a2e';
+  const nothing = { conversation: null, running: null };
+
+  it('runs Claude Code again with its conversation', () => {
+    expect(restoreAction({ conversation: id, running: 'claude' }, true)).toEqual({
+      run: `claude --resume ${id}`,
+      offer: null,
+    });
+  });
+
+  it('runs Codex again, with its conversation or with its own list', () => {
+    expect(restoreAction({ conversation: null, running: codexResume(codex) }, true)).toEqual({
+      run: `codex resume ${codex}`,
+      offer: null,
+    });
+    expect(restoreAction({ conversation: null, running: codexResume(null) }, true)).toEqual({
+      run: 'codex resume',
+      offer: null,
+    });
+    expect(codexResume('abc; rm -rf ~')).toBe('codex resume');
+  });
+
+  it('only offers an agent when agents are not to be resumed', () => {
+    expect(restoreAction({ conversation: id, running: 'claude' }, false)).toEqual({
+      run: null,
+      offer: `claude --resume ${id}`,
+    });
+    expect(restoreAction({ conversation: null, running: 'codex resume' }, false)).toEqual({
+      run: null,
+      offer: 'codex resume',
+    });
+  });
+
+  it('only ever offers any other program', () => {
+    expect(restoreAction({ conversation: null, running: 'pnpm dev' }, true)).toEqual({
+      run: null,
+      offer: 'pnpm dev',
+    });
+    // Something that only looks like resuming Codex is not run either.
+    expect(
+      restoreAction({ conversation: null, running: 'codex resume x; rm -rf ~' }, true),
+    ).toEqual({ run: null, offer: 'codex resume x; rm -rf ~' });
+    expect(restoreAction({ conversation: null, running: 'claude' }, true)).toEqual({
+      run: null,
+      offer: 'claude',
+    });
+  });
+
+  it('does nothing for an idle shell, or for a command that could not be typed safely', () => {
+    expect(restoreAction(nothing, true)).toEqual({ run: null, offer: null });
+    expect(restoreAction({ conversation: null, running: 'ls\nrm -rf ~' }, true)).toEqual({
+      run: null,
+      offer: null,
+    });
+  });
+
+  it('puts stand-ins where the agents would be', () => {
+    const programs = { claude: '/tmp/fake claude', codex: '/tmp/fake-codex.sh' };
+    expect(restoreAction({ conversation: id, running: null }, true, programs).run).toBe(
+      `'/tmp/fake claude' --resume ${id}`,
+    );
+    expect(
+      restoreAction({ conversation: null, running: `codex resume ${codex}` }, true, programs).run,
+    ).toBe(`/tmp/fake-codex.sh resume ${codex}`);
+  });
+
+  it('says what is waiting at the prompt, in a line that stays short', () => {
+    expect(offeredNotice('pnpm dev')).toBe('It was running pnpm dev. Press Enter to run it again.');
+    expect(offeredNotice(`node ${'x'.repeat(200)}`)).toHaveLength(
+      'It was running . Press Enter to run it again.'.length + 80,
+    );
   });
 });
 

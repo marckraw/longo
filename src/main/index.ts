@@ -6,7 +6,7 @@ import { channels } from '@shared/ipc.ts';
 import { AWAY_GAP_MS, isOver } from '@shared/focus.ts';
 import type { AppCommand, RestoredSessions, SessionScreen, Settings } from '@shared/ipc.ts';
 import { sessionScreensSchema } from '@shared/schemas.ts';
-import { restorePlan, resumeCommand } from '@shared/session-restore.ts';
+import { restoreAction, restorePlan } from '@shared/session-restore.ts';
 import type { SessionId } from '@shared/types.ts';
 import { toolkitChannels } from '@shared/toolkit-api.ts';
 import { fitWindowBounds } from '@shared/window-bounds.ts';
@@ -55,6 +55,8 @@ const qaEnabled = process.env['LONGO_QA'] === '1';
 const hidden = process.env['LONGO_HIDDEN'] === '1';
 // A QA run can put a stand-in where Claude Code would be started to resume a conversation.
 const standInAgent = qaEnabled ? process.env['LONGO_QA_CLAUDE'] : undefined;
+// And one where Codex would be.
+const standInCodex = qaEnabled ? process.env['LONGO_QA_CODEX'] : undefined;
 // A QA run asks stand-in agents for their skills and servers, or none at all: never your own.
 const standInAgents = qaEnabled ? (process.env['LONGO_QA_AGENTS'] ?? null) : undefined;
 // QA screenshots are taken at one pixel per point, so they can be laid over the designs.
@@ -433,11 +435,12 @@ async function start(): Promise<void> {
     isFolder,
     homedir(),
   );
-  // What each session's shell is asked to run to get its agent back, if anything.
-  const resumes = new Map(
+  // What each session gets back of what it was running: an agent is run again,
+  // anything else is typed at the prompt and left for you.
+  const actions = new Map(
     plan.map((session) => [
       session.id,
-      settings.resumeAgents ? resumeCommand(session.conversation, standInAgent) : null,
+      restoreAction(session, settings.resumeAgents, { claude: standInAgent, codex: standInCodex }),
     ]),
   );
   let restored: RestoredSessions = {
@@ -449,9 +452,18 @@ async function start(): Promise<void> {
       screenCols === null ||
       screenRows === null ||
       screenSavedAt === null ||
-      (resumes.get(id) ?? null) !== null
+      (actions.get(id)?.run ?? null) !== null
         ? []
-        : [{ id, screen, cols: screenCols, rows: screenRows, savedAt: screenSavedAt }],
+        : [
+            {
+              id,
+              screen,
+              cols: screenCols,
+              rows: screenRows,
+              savedAt: screenSavedAt,
+              offered: actions.get(id)?.offer ?? null,
+            },
+          ],
     ),
   };
 
@@ -496,7 +508,7 @@ async function start(): Promise<void> {
       sessions.restore(
         session,
         shown ? { cols: shown.cols, rows: shown.rows } : null,
-        resumes.get(session.id) ?? null,
+        actions.get(session.id) ?? { run: null, offer: null },
       );
     } catch (error) {
       log.warn('Could not bring a session back', error);

@@ -9,7 +9,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import { STARTING_SIZE } from '@shared/ipc.ts';
 import type { RestoredSessions, SessionScreen } from '@shared/ipc.ts';
-import { restoredNotice } from '@shared/session-restore.ts';
+import { offeredNotice, restoredNotice } from '@shared/session-restore.ts';
 import { readScreen } from '@shared/session-screen.ts';
 import type { ScreenReading } from '@shared/session-screen.ts';
 import type { SessionSignal } from '@shared/session-state.ts';
@@ -222,7 +222,12 @@ function create(id: SessionId): Entry {
   if (restored) {
     // The saved screen first, then a line saying so, then whatever the new shell prints.
     terminal.write(restored.screen, () => {
-      const notice = `${RESET}${FAINT}${restoredNotice(restored.savedAt)}${RESET}`;
+      // And, if what it was running is waiting at the new prompt, a line that says so.
+      const lines = [
+        restoredNotice(restored.savedAt),
+        ...(restored.offered === null ? [] : [offeredNotice(restored.offered)]),
+      ];
+      const notice = `${RESET}${FAINT}${lines.join('\r\n')}${RESET}`;
       // The cursor was saved where it stood, which can be above the last line.
       const below = `\u001B[${Math.max(lastPrintedRow(terminal), 1)};1H\r\n\r\n`;
       terminal.write(`${below}${notice}\r\n\r\n`, () => {

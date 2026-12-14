@@ -101,23 +101,32 @@ test('an agent that was running is resumed after a restart, unless Settings says
     await second.app.close();
   }
 
-  // With it off, the session comes back as a shell, under what its screen showed.
+  // With it off, the session comes back as a shell, under what its screen showed. The
+  // command that would resume its agent is typed at the prompt and left there.
   const third = await launch({ dataFolder: first.dataFolder, env });
   try {
     const { app, page } = third;
     await expect.poll(() => terminalText(page, id)).toContain(NOTICE);
+    await expect.poll(() => terminalText(page, id)).toContain('It was running');
     await expect(row(page, id)).toContainText('Idle in');
-    // Long enough for a resume to have been typed, had one been coming.
+    const typed = squashed(`--resume ${conversation}`);
+    const sinceNotice = async (): Promise<string> => {
+      const shown = squashed(await terminalText(page, id));
+      return shown.slice(shown.indexOf(squashed(NOTICE)));
+    };
+    await expect.poll(sinceNotice, { timeout: 15_000 }).toContain(typed);
+    // Long enough for it to have run, had it been run.
     await page.waitForTimeout(2500);
     const shown = await terminalText(page, id);
     expect(count(shown, `resumed conversation ${conversation}`)).toBe(1);
     expect(shown.indexOf('resumed conversation')).toBeLessThan(shown.indexOf(NOTICE));
-    // The one resume on screen is the old one, above the notice. None was typed since.
-    expect(count(squashed(shown), '--resume')).toBe(1);
-    expect(squashed(shown).indexOf('--resume')).toBeLessThan(
-      squashed(shown).indexOf(squashed(NOTICE)),
-    );
     expect(await runsAgent(page, id)).toBe(false);
+    await shot(page, 'agent-offered');
+
+    // Clearing the line turns the offer down: the session runs nothing now.
+    await page.locator('[data-terminal-host]').click();
+    await page.keyboard.press('Control+C');
+    await page.waitForTimeout(2500);
 
     // The setting itself was kept, and can be switched back on.
     const { dialog, resume } = await openSettings(app, page);
@@ -135,11 +144,10 @@ test('an agent that was running is resumed after a restart, unless Settings says
     const { app, page } = fourth;
     await expect.poll(() => terminalText(page, id)).toContain(NOTICE);
     await page.waitForTimeout(2500);
-    const shown = await terminalText(page, id);
-    expect(count(squashed(shown), '--resume')).toBe(1);
-    expect(squashed(shown).indexOf('--resume')).toBeLessThan(
-      squashed(shown).indexOf(squashed(NOTICE)),
-    );
+    const shown = squashed(await terminalText(page, id));
+    // Nothing was typed after the last time it was restored.
+    expect(shown.slice(shown.lastIndexOf(squashed(NOTICE)))).not.toContain('--resume');
+    expect(count(await terminalText(page, id), `resumed conversation ${conversation}`)).toBe(1);
     expect(await runsAgent(page, id)).toBe(false);
     const { resume } = await openSettings(app, page);
     await expect(resume).toBeChecked();

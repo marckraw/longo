@@ -223,7 +223,13 @@ export const sessionScreensSchema = z.array(sessionScreenSchema);
 export const restoredSessionsSchema = z.object({
   /** The session that was on screen, or null */
   selectedId: z.string().nullable(),
-  screens: z.array(sessionScreenSchema.extend({ savedAt: z.number() })),
+  screens: z.array(
+    sessionScreenSchema.extend({
+      savedAt: z.number(),
+      /** What the session was running, typed at its new prompt and left for you, or null */
+      offered: z.string().nullable(),
+    }),
+  ),
 });
 
 /** A session that is waiting on you, as the window reports it for the Dock and for notifications. */

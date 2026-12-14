@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   foregroundOf,
+  foregroundProcessOf,
+  parseExecutables,
   parseProcessTable,
+  parseStartTimes,
   parseWorkingFolders,
   programName,
   settledForeground,
@@ -61,5 +64,42 @@ describe('settledForeground', () => {
 
   it('goes back to the shell at once', () => {
     expect(settledForeground('claude', 'claude', 'zsh', 'zsh')).toBe('zsh');
+  });
+});
+
+describe('a program whose path has a space in it', () => {
+  const codex =
+    '/Users/me/Library/Application Support/fnm/lib/node_modules/@openai/codex/bin/codex';
+  const executables = parseExecutables(
+    [`  500 -zsh`, `  501 ${codex}`, '  502 /bin/zsh', 'garbage'].join('\n'),
+  );
+  const spaced = parseProcessTable(
+    ['  500   501 -zsh', `  501   501 ${codex} resume`, '  502   502 /bin/zsh -l'].join('\n'),
+    executables,
+  );
+
+  it('is named by its file, not by the first word of its path', () => {
+    expect(foregroundOf(500, spaced)).toBe('codex');
+    expect(foregroundProcessOf(500, spaced)).toEqual({
+      pid: 501,
+      name: 'codex',
+      executable: codex,
+      commandLine: `${codex} resume`,
+    });
+  });
+
+  it('still names a shell by its name', () => {
+    expect(foregroundOf(502, spaced)).toBe('zsh');
+  });
+});
+
+describe('when processes started', () => {
+  it('reads the time ps gives, on this clock', () => {
+    const times = parseStartTimes(
+      ['86472 Mon Dec 14 13:19:36 2026', '  501 Fri Dec  4 09:05:00 2026', 'nonsense'].join('\n'),
+    );
+    expect(times.get(86_472)).toBe(new Date(2026, 11, 14, 13, 19, 36).getTime());
+    expect(times.get(501)).toBe(new Date(2026, 11, 4, 9, 5, 0).getTime());
+    expect(times.size).toBe(2);
   });
 });
