@@ -1,0 +1,9 @@
+#!/bin/bash
+# Stands in for Antigravity's command line in QA runs of the toolkit.
+if [ "$1" = -p ]; then
+  echo "agy skills" >>"$HOME/asked.log"
+  cat "$HOME/answers/agy-skills.json"
+else
+  echo "agy servers" >>"$HOME/asked.log"
+  cat "$HOME/answers/agy-plugins.json"
+fi

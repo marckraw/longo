@@ -8,6 +8,7 @@ import type { AppCommand, RestoredSessions, SessionScreen, Settings } from '@sha
 import { sessionScreensSchema } from '@shared/schemas.ts';
 import { restorePlan, resumeCommand } from '@shared/session-restore.ts';
 import type { SessionId } from '@shared/types.ts';
+import { toolkitChannels } from '@shared/toolkit-api.ts';
 import { fitWindowBounds } from '@shared/window-bounds.ts';
 import type { Bounds } from '@shared/window-bounds.ts';
 import { createAttention } from './attention.ts';
@@ -45,6 +46,7 @@ import { currentState, registerIpc } from './ipc.ts';
 import { log } from './logger.ts';
 import { installMenu } from './menu.ts';
 import { createSessionManager } from './sessions/session-manager.ts';
+import { startToolkits } from './toolkit/start-toolkits.ts';
 import { startUpdates } from './updates.ts';
 
 // Switches for automated QA runs: a throwaway data folder and a fixed appearance.
@@ -53,6 +55,8 @@ const qaEnabled = process.env['LONGO_QA'] === '1';
 const hidden = process.env['LONGO_HIDDEN'] === '1';
 // A QA run can put a stand-in where Claude Code would be started to resume a conversation.
 const standInAgent = qaEnabled ? process.env['LONGO_QA_CLAUDE'] : undefined;
+// A QA run asks stand-in agents for their skills and servers, or none at all: never your own.
+const standInAgents = qaEnabled ? (process.env['LONGO_QA_AGENTS'] ?? null) : undefined;
 // QA screenshots are taken at one pixel per point, so they can be laid over the designs.
 if (qaEnabled) {
   app.commandLine.appendSwitch('force-device-scale-factor', '1');
@@ -305,6 +309,24 @@ async function start(): Promise<void> {
     },
   });
 
+  const toolkits = await startToolkits({
+    dataFolder: app.getPath('userData'),
+    session: (id) => {
+      const session = sessions.list().find((candidate) => candidate.id === id);
+      return session
+        ? {
+            foreground: session.foreground,
+            folder: session.cwd,
+            conversation: sessions.conversation(id),
+            // Claude Code writes down what it is doing only once you have let it into the folder.
+            letIn: session.agentSays !== null,
+          }
+        : null;
+    },
+    onChange: () => send(toolkitChannels.changed),
+    standIns: standInAgents,
+  });
+
   let readyToQuit = false;
   let ending: Promise<void> | null = null;
 
@@ -327,6 +349,7 @@ async function start(): Promise<void> {
       await saveFocusSeenAt(database.db, Date.now()).catch((error: unknown) =>
         log.warn('Could not note when the app quit', error),
       );
+      toolkits.stop();
       const screens = await collectScreens();
       if (screens) {
         await keepScreens(screens);

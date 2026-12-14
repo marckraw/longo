@@ -1,0 +1,26 @@
+#!/bin/bash
+# Stands in for Codex's app server in QA runs of the toolkit. Like the real one,
+# its first list of skills leaves out what the account brings; it says when that
+# has arrived, and the next list has it.
+[ "$1" = app-server ] || exit 1
+changed=
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -nE 's/^\{"id":([0-9]+).*/\1/p')
+  case "$line" in
+    *'"initialize"'*) echo "{\"id\":$id,\"result\":{}}" ;;
+    *'"skills/list"'*)
+      if [ -z "$changed" ]; then
+        echo "codex skills" >>"$HOME/asked.log"
+        echo "{\"id\":$id,\"result\":$(cat "$HOME/answers/codex-early.json")}"
+        changed=1
+        echo '{"method":"skills/changed","params":{}}'
+      else
+        echo "{\"id\":$id,\"result\":$(cat "$HOME/answers/codex-skills.json")}"
+      fi
+      ;;
+    *'"mcpServerStatus/list"'*)
+      echo "codex servers" >>"$HOME/asked.log"
+      echo "{\"id\":$id,\"result\":$(cat "$HOME/answers/codex-servers.json")}"
+      ;;
+  esac
+done

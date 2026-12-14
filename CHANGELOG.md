@@ -2,6 +2,13 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.4.0
+
+- **See what your agent has.** The pane bar says how many skills and MCP servers the agent in a session has. Command I opens the list beside the terminal, by where each thing comes from: the folder, your own settings, a plugin, your account or the agent itself. Type to find one, press Enter to read what it is for.
+- **Every agent side by side.** Shift Command I shows what Claude, Codex and Antigravity each have in a folder, and which servers want you to sign in or did not start.
+- **Know when a conversation is out of date.** Claude keeps the skills a conversation was given when it began. When a new one would get something else, a dot says so and the list says what is gone and what is new.
+- **It asks the agents, not their files.** No model is called, and nothing is asked again until something has changed. A server a repository sets up is never started before you approve it.
+
 ## 0.3.0
 
 - **Say what you are focusing on.** A row at the top of the sidebar always shows the one thing you said you are on, its category and how long is left. Shift Command F sets it: a name, 15, 25, 45 or 90 minutes, and a category. Words that start with `#` and a letter are tags.

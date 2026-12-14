@@ -19,6 +19,7 @@ import {
 import { newSession } from '@/lib/actions.ts';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store/app-store.ts';
+import { useToolkitStore } from '@/store/toolkit-store.ts';
 import {
   fitTerminal,
   focusTerminal,
@@ -27,6 +28,8 @@ import {
   showTerminal,
   terminalSelection,
 } from '@/terminal/terminal-registry.ts';
+import { ToolkitButton } from './ToolkitButton.tsx';
+import { ToolkitPanel } from './ToolkitPanel.tsx';
 
 /** The strip above the terminal: which session this is, and its current folder. */
 function PaneBar() {
@@ -67,6 +70,7 @@ function PaneBar() {
           <span className="truncate text-sm text-ink-faint">{shortFolder(session.cwd, home)}</span>
         </>
       )}
+      <ToolkitButton />
     </div>
   );
 }
@@ -186,7 +190,7 @@ export function TerminalPane() {
   const selectedId = useAppStore((state) => state.selectedId);
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
   const draggingSidebar = useAppStore((state) => state.sidebarDrag !== null);
-  // The focus log lies over the pane. While it does, nothing here takes a key or a click.
+  // The focus log or the landscape lies over the pane. While one does, nothing here takes a key or a click.
   const covered = useAppStore((state) => state.view !== 'terminal');
   const host = useRef<HTMLDivElement>(null);
   const [menuSubject, setMenuSubject] = useState<MenuSubject>({ link: null, selection: '' });
@@ -197,11 +201,12 @@ export function TerminalPane() {
     }
   }, [selectedId]);
 
-  // When the log goes away the keys go back to the terminal, however it went:
-  // Esc, a click on a session, a shortcut. Not while a dialog has them.
+  // When it goes away the keys go back to the terminal, however it went:
+  // Esc, a click on a session, a shortcut. Not while a dialog
+  // or the toolkit has them.
   useEffect(() => {
     const { dialog } = useAppStore.getState();
-    if (!covered && selectedId && dialog === null) {
+    if (!covered && selectedId && dialog === null && !useToolkitStore.getState().open) {
       focusTerminal(selectedId);
     }
     // Only the pane being uncovered is the occasion; choosing a session has its own.
@@ -229,8 +234,9 @@ export function TerminalPane() {
   }, [selectedId, sidebarOpen, draggingSidebar]);
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-surface-terminal" inert={covered}>
+    <main className="relative flex min-w-0 flex-1 flex-col bg-surface-terminal" inert={covered}>
       <PaneBar />
+      <ToolkitPanel />
       {selectedId ? (
         <ContextMenu
           onOpenChange={(open) => {

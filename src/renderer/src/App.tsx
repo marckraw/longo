@@ -8,6 +8,7 @@ import { FocusLog } from '@/components/FocusLog.tsx';
 import { FocusOverDialog } from '@/components/FocusOverDialog.tsx';
 import { GroupDialog } from '@/components/GroupDialog.tsx';
 import { JumpDialog } from '@/components/JumpDialog.tsx';
+import { LandscapeView } from '@/components/LandscapeView.tsx';
 import { SettingsDialog } from '@/components/SettingsDialog.tsx';
 import { SidebarEdge } from '@/components/SidebarEdge.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
@@ -15,6 +16,8 @@ import { TerminalPane } from '@/components/TerminalPane.tsx';
 import { Toaster } from '@/components/ui/sonner';
 import { askToCloseSession, jumpTo, newSession } from '@/lib/actions.ts';
 import { askIfDue, closeFocusLog, openFocus, toggleFocusLog } from '@/lib/focus-actions.ts';
+import { closeLandscape, toggleLandscape, toggleToolkit } from '@/lib/toolkit-actions.ts';
+import { useToolkits } from '@/lib/use-toolkits.ts';
 import { orderedSessions, useAppStore } from '@/store/app-store.ts';
 import { focusTerminal } from '@/terminal/terminal-registry.ts';
 
@@ -51,10 +54,20 @@ function runCommand(command: AppCommand): void {
     case 'focus-log':
       toggleFocusLog();
       return;
+    case 'toolkit':
+      toggleToolkit();
+      return;
+    case 'landscape':
+      toggleLandscape();
+      return;
     case 'close-session':
-      // With the focus log open, Command W closes what you are looking at: the log.
+      // With something over the terminal, Command W closes what you are looking at.
       if (state.view === 'focus-log') {
         closeFocusLog();
+        return;
+      }
+      if (state.view === 'landscape') {
+        closeLandscape();
         return;
       }
       if (state.selectedId) {
@@ -154,6 +167,7 @@ export function App() {
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
   const view = useAppStore((state) => state.view);
 
+  useToolkits();
   useEffect(() => window.api.commands.onCommand(runCommand), []);
 
   // One clock for every row, so "Working, 2 min" keeps counting. The same
@@ -169,10 +183,11 @@ export function App() {
   return (
     <div className="relative flex h-full">
       {sidebarOpen && <Sidebar />}
-      {/* The focus log lies over the terminal, which keeps its size and keeps running. */}
+      {/* The focus log and the landscape lie over the terminal, which keeps its size and keeps running. */}
       <div className="relative flex min-w-0 flex-1">
         <TerminalPane />
         {view === 'focus-log' && <FocusLog />}
+        {view === 'landscape' && <LandscapeView />}
       </div>
       {sidebarOpen && <SidebarEdge />}
       <Dialogs />
