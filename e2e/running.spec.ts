@@ -28,6 +28,16 @@ async function foreground(page: Page, id: string): Promise<string> {
   );
 }
 
+/** The session's own shell: zsh on most Macs, bash on some. */
+async function shellOf(page: Page, id: string): Promise<string> {
+  return page.evaluate(
+    (sessionId) =>
+      window.qa?.store.getState().sessions.find((session) => session.id === sessionId)?.shellName ??
+      '',
+    id,
+  );
+}
+
 async function type(page: Page, id: string, line: string): Promise<void> {
   await expect.poll(() => terminalText(page, id)).not.toBe('');
   await page.locator('[data-terminal-host]').click();
@@ -58,7 +68,7 @@ test('a program that was running is typed at the new prompt, and left for you to
     await expect.poll(() => terminalText(page, id)).toContain(OFFER);
     await expect.poll(() => sinceRestored(page, id), { timeout: 15_000 }).toMatch(/sleep 300\s*$/);
     await page.waitForTimeout(2500);
-    expect(await foreground(page, id)).toBe('zsh');
+    expect(await foreground(page, id)).toBe(await shellOf(page, id));
     await expect(row(page, id)).toContainText('Idle in');
     await shot(page, 'restored-offer');
   } finally {
@@ -75,7 +85,9 @@ test('a program that was running is typed at the new prompt, and left for you to
     await expect.poll(() => foreground(page, id), { timeout: 15_000 }).toBe('sleep');
     // Stopped, it is not what the session runs any more.
     await page.keyboard.press('Control+C');
-    await expect.poll(() => foreground(page, id), { timeout: 15_000 }).toBe('zsh');
+    await expect
+      .poll(() => foreground(page, id), { timeout: 15_000 })
+      .toBe(await shellOf(page, id));
     await page.waitForTimeout(2000);
   } finally {
     await third.app.close();

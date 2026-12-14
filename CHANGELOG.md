@@ -2,7 +2,9 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
-## 0.5.0
+## 0.5.1
+
+0.5.0 was tagged but never published: one of its new tests expected the shell to be zsh, and GitHub's Mac starts bash. What it would have brought is here.
 
 - **Codex comes back after a restart.** A session that was running Codex starts it again with the conversation it had, as Claude Code already did. When longo. cannot tell which conversation it was, Codex shows its own list.
 - **What else was running is offered again.** A session that was running anything else, such as a dev server, gets its command typed at the new prompt, and the line above says so. Press Enter to run it. longo. never runs it for you.
