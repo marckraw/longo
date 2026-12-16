@@ -67,6 +67,15 @@ A group is not tied to a folder, a repository, a host or anything else. A group 
 **Ungrouped session**
 A session that is in no group. A session is in one group or in none.
 
+**Touched**
+A session is touched when you type in it, and when its agent or its command works. Looking at it does not touch it.
+
+**Untouched**
+A session at rest that has not been touched for the time chosen in Settings, two days unless you change it. Its row says for how long, and a line at the foot of the sidebar offers to tidy up. A session that is working, waiting for you or running a command is in use, and never untouched.
+
+**Tidy up**
+The list of untouched sessions, the longest first. It closes the ones that are ticked. One left unticked stays and counts as touched then.
+
 ## What you are working on
 
 **Focus**

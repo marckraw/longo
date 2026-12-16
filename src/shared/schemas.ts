@@ -15,6 +15,7 @@ import {
 import { LINK_MAX } from './links.ts';
 import { SIDEBAR } from './sidebar.ts';
 import { SPLITS_MAX } from './split.ts';
+import { UNTOUCHED_AFTER } from './untouched.ts';
 
 export const sessionInfoSchema = z.object({
   id: z.string(),
@@ -29,6 +30,8 @@ export const sessionInfoSchema = z.object({
   /** The session's current folder */
   cwd: z.string(),
   createdAt: z.number(),
+  /** When you last typed in it or something in it last worked, in ms, as far as was kept */
+  touchedAt: z.number(),
   /** True while the session holds an agent the app started again after a restart */
   resumed: z.boolean(),
   /**
@@ -63,6 +66,8 @@ export const settingsSchema = z.object({
   sidebarWidth: z.number().int().min(SIDEBAR.narrowest).max(SIDEBAR.widest),
   /** Ask what you are focusing on when there has been no focus for a while */
   askFocus: z.boolean(),
+  /** How long a session may go untouched before its row says so and the sidebar offers to tidy up */
+  untouchedAfter: z.enum(UNTOUCHED_AFTER),
 });
 
 /** A session a focus is linked to: its id, and what it was called and which group it was in. */

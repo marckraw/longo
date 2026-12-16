@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Settings } from '@shared/ipc.ts';
 import { fitSidebarWidth, SIDEBAR } from '@shared/sidebar.ts';
+import { readUntouchedAfter, UNTOUCHED_AFTER_DEFAULT } from '@shared/untouched.ts';
 import type { Bounds } from '@shared/window-bounds.ts';
 import type { Database } from './client.ts';
 import { settings } from './schema.ts';
@@ -15,6 +16,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tellWhenNeeded: true,
   sidebarWidth: SIDEBAR.usual,
   askFocus: true,
+  untouchedAfter: UNTOUCHED_AFTER_DEFAULT,
 };
 
 const RESUME_AGENTS = 'resume-agents';
@@ -22,6 +24,7 @@ const TELL_WHEN_NEEDED = 'tell-when-needed';
 const WINDOW_BOUNDS = 'window-bounds';
 const SIDEBAR_WIDTH = 'sidebar-width';
 const ASK_FOCUS = 'ask-focus';
+const UNTOUCHED_AFTER = 'untouched-after';
 
 export async function loadSettings(db: Database): Promise<Settings> {
   const rows = await db.select().from(settings);
@@ -37,6 +40,7 @@ export async function loadSettings(db: Database): Promise<Settings> {
     sidebarWidth:
       width === undefined ? DEFAULT_SETTINGS.sidebarWidth : fitSidebarWidth(Number(width)),
     askFocus: ask === undefined ? DEFAULT_SETTINGS.askFocus : ask !== 'off',
+    untouchedAfter: readUntouchedAfter(kept.get(UNTOUCHED_AFTER)),
   };
 }
 
@@ -51,6 +55,7 @@ export async function saveSettings(db: Database, next: Settings): Promise<void> 
     keep(TELL_WHEN_NEEDED, next.tellWhenNeeded ? 'on' : 'off'),
     keep(SIDEBAR_WIDTH, String(next.sidebarWidth)),
     keep(ASK_FOCUS, next.askFocus ? 'on' : 'off'),
+    keep(UNTOUCHED_AFTER, next.untouchedAfter),
   ]);
 }
 

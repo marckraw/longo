@@ -24,6 +24,7 @@ const graph: SessionRecord = {
   givenName: 'Graph view',
   cwd: '/Users/me/Projects/ef-brain',
   createdAt: 1_796_930_000_000,
+  touchedAt: 1_796_930_600_000,
   conversation: '50cd4769-7121-4094-afe0-1ef04f3a6f40',
   running: 'claude',
 };
@@ -33,6 +34,7 @@ const shell: SessionRecord = {
   givenName: null,
   cwd: '/Users/me',
   createdAt: 1_796_930_000_500,
+  touchedAt: 1_796_930_000_500,
   conversation: null,
   running: null,
 };

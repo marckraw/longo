@@ -32,6 +32,8 @@ export const sessions = sqliteTable('sessions', {
   cwd: text('cwd').notNull(),
   /** In ms. It is what orders the sidebar, so it is kept exactly. */
   createdAt: integer('created_at').notNull(),
+  /** When you last typed in it or something in it last worked, in ms */
+  touchedAt: integer('touched_at').notNull().default(0),
   /** The conversation the session's Claude Code held when it was last seen, to resume it by */
   conversation: text('conversation'),
   /** What the session had in the foreground when it was last seen, as it would be typed */

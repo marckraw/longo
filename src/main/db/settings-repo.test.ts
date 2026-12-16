@@ -56,6 +56,7 @@ describe('settings in the database', () => {
       tellWhenNeeded: false,
       sidebarWidth: 260,
       askFocus: false,
+      untouchedAfter: 'week' as const,
     };
     await saveSettings(open.db, chosen);
     await saveSelectedSession(open.db, 'a');

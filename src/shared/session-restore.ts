@@ -12,6 +12,8 @@ export interface RestorableSession {
   givenName: string | null;
   cwd: string;
   createdAt: number;
+  /** When it was last touched, in ms: typed in, or at work */
+  touchedAt: number;
   /** The conversation its Claude Code held when it was last seen, or null if it had none then */
   conversation: string | null;
   /**
@@ -34,12 +36,13 @@ export function restorePlan(
 ): Array<RestorableSession> {
   const groups = new Set(groupIds);
   return saved
-    .map(({ id, groupId, givenName, cwd, createdAt, conversation, running }) => ({
+    .map(({ id, groupId, givenName, cwd, createdAt, touchedAt, conversation, running }) => ({
       id,
       groupId: groupId !== null && groups.has(groupId) ? groupId : null,
       givenName,
       cwd: folderExists(cwd) ? cwd : home,
       createdAt,
+      touchedAt,
       conversation,
       running,
     }))

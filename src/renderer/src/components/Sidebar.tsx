@@ -1,8 +1,10 @@
-import { FolderPlus, PanelLeft, Plus, Search, TriangleAlert } from 'lucide-react';
+import { BrushCleaning, FolderPlus, PanelLeft, Plus, Search, TriangleAlert } from 'lucide-react';
 import type { DragEvent, ReactNode } from 'react';
 import { listedUnits, paneOf, shownSplit } from '@shared/split.ts';
 import type { Group, GroupId, SessionInfo } from '@shared/types.ts';
+import { tidyLine } from '@shared/untouched.ts';
 import { moveSession, newSession } from '@/lib/actions.ts';
+import { untouchedCount } from '@/lib/untouched.ts';
 import { cn } from '@/lib/utils';
 import { orderedSessions, useAppStore } from '@/store/app-store.ts';
 import { FocusStrip } from './FocusStrip.tsx';
@@ -197,6 +199,32 @@ function SaveFailedNotice() {
   );
 }
 
+/**
+ * One line that says how many sessions have gone untouched, and opens the list
+ * to tidy from. It is there only while there is at least one.
+ */
+function TidyLine() {
+  const count = useAppStore(untouchedCount);
+  const openDialog = useAppStore((state) => state.openDialog);
+  if (count === 0) {
+    return null;
+  }
+  return (
+    <div className="shrink-0 px-3 pb-2">
+      <button
+        type="button"
+        data-tidy-line
+        onClick={() => openDialog({ kind: 'tidy' })}
+        className="flex w-full items-center gap-2.5 rounded-lg border border-line bg-surface-raised px-3 py-2 text-left text-sm outline-none hover:bg-surface-selected/60 focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        <BrushCleaning className="size-4 shrink-0 text-ink-muted" />
+        <span className="min-w-0 flex-1 truncate text-ink">{tidyLine(count)}</span>
+        <span className="shrink-0 text-xs font-medium text-ink-muted">Tidy up</span>
+      </button>
+    </div>
+  );
+}
+
 export function Sidebar() {
   const sessions = useAppStore((state) => state.sessions);
   const groups = useAppStore((state) => state.groups);
@@ -261,6 +289,7 @@ export function Sidebar() {
       </div>
 
       {saveFailed && <SaveFailedNotice />}
+      <TidyLine />
 
       <div className="flex shrink-0 flex-col border-t border-line px-3 py-2">
         <FootAction

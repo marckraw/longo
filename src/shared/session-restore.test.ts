@@ -18,6 +18,7 @@ const graph: RestorableSession = {
   givenName: 'Graph view',
   cwd: '/Users/me/Projects/ef-brain',
   createdAt: 100,
+  touchedAt: 150,
   conversation: '50cd4769-7121-4094-afe0-1ef04f3a6f40',
   running: 'claude',
 };
@@ -27,6 +28,7 @@ const shell: RestorableSession = {
   givenName: null,
   cwd: '/Users/me/Downloads',
   createdAt: 200,
+  touchedAt: 200,
   conversation: null,
   running: null,
 };

@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { toast } from 'sonner';
 import { waitingSessions } from '@shared/attention.ts';
 import { addressSide } from '@shared/links.ts';
+import { touchedSince } from '@shared/untouched.ts';
 import { App } from './App.tsx';
 import { noteActivity, noteKey, refreshFocusLog } from './lib/focus-actions.ts';
 import { useAppStore } from './store/app-store.ts';
@@ -33,6 +34,11 @@ function followSystemAppearance(): void {
 
 /** How often what the terminals show is saved, so that little is lost if the app dies. */
 const SAVE_SCREENS_MS = 30_000;
+
+/** How often the main process is told which sessions were touched, so it is kept through a restart. */
+const REPORT_TOUCHES_MS = 30_000;
+/** An agent coming back after a restart redraws for a moment. That is not counted as work. */
+const SETTLE_MS = 20_000;
 
 let announcedUpdate: string | null = null;
 
@@ -112,6 +118,19 @@ async function start(): Promise<void> {
       void window.api.sessions.saveScreens(screens);
     }
   }, SAVE_SCREENS_MS);
+
+  // The main process keeps when each session was last touched: typed in, or at work.
+  const openedAt = Date.now();
+  let touchesReportedAt = openedAt;
+  window.setInterval(() => {
+    const now = Date.now();
+    const { sessions, statuses } = store.getState();
+    const touched = touchedSince(sessions, statuses, touchesReportedAt, openedAt + SETTLE_MS, now);
+    touchesReportedAt = now;
+    if (touched.length > 0) {
+      window.api.sessions.touch(touched);
+    }
+  }, REPORT_TOUCHES_MS);
 
   // The app never opens a dialog while you are typing, so it needs to know when you last did.
   window.addEventListener('keydown', noteKey, true);

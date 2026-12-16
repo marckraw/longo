@@ -102,6 +102,10 @@ export interface SessionManager {
   moveMany: (ids: ReadonlyArray<SessionId>, groupId: GroupId | null) => void;
   /** Gives a session a name that stays, or with null goes back to naming it automatically */
   rename: (id: SessionId, name: string | null) => void;
+  /** Notes that sessions were touched at `at`: typed in, at work, or kept when tidying up */
+  touch: (ids: ReadonlyArray<SessionId>, at: number) => void;
+  /** Makes it `ms` longer since every session was touched. Only QA runs use this. */
+  age: (ms: number) => void;
   /** Makes `ids` exactly the sessions of the group; any other session it held becomes ungrouped */
   setGroupMembers: (groupId: GroupId, ids: Array<SessionId>) => void;
   /** The sessions in a group, and ungroups them */
@@ -206,9 +210,9 @@ export function createSessionManager(events: SessionEvents): SessionManager {
 
   /** Keeps the part of a session that outlives the app. */
   const save = (session: LiveSession): void => {
-    const { id, groupId, givenName, cwd, createdAt } = session.info;
+    const { id, groupId, givenName, cwd, createdAt, touchedAt } = session.info;
     const { conversation, running } = session;
-    events.onSave({ id, groupId, givenName, cwd, createdAt, conversation, running });
+    events.onSave({ id, groupId, givenName, cwd, createdAt, touchedAt, conversation, running });
   };
 
   /**
@@ -446,13 +450,16 @@ export function createSessionManager(events: SessionEvents): SessionManager {
 
     create: (groupId, size, besideId) => {
       const beside = besideId === null ? undefined : sessions.get(besideId)?.info.cwd;
+      const now = Date.now();
       return start(
         {
           id: randomUUID(),
           groupId,
           givenName: null,
           cwd: beside !== undefined && isFolder(beside) ? beside : homedir(),
-          createdAt: Date.now(),
+          createdAt: now,
+          // Starting a session is the first time it is touched.
+          touchedAt: now,
           conversation: null,
           running: null,
         },
@@ -541,6 +548,29 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       }
       session.info = { ...session.info, givenName };
       save(session);
+      events.onChange();
+    },
+
+    touch: (ids, at) => {
+      let touched = false;
+      for (const id of ids) {
+        const session = sessions.get(id);
+        if (session && session.info.touchedAt < at) {
+          session.info = { ...session.info, touchedAt: at };
+          save(session);
+          touched = true;
+        }
+      }
+      if (touched) {
+        events.onChange();
+      }
+    },
+
+    age: (ms) => {
+      for (const session of sessions.values()) {
+        session.info = { ...session.info, touchedAt: session.info.touchedAt - ms };
+        save(session);
+      }
       events.onChange();
     },
 

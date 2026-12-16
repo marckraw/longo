@@ -12,6 +12,7 @@ import { JumpDialog } from '@/components/JumpDialog.tsx';
 import { LandscapeView } from '@/components/LandscapeView.tsx';
 import { SettingsDialog } from '@/components/SettingsDialog.tsx';
 import { SidebarEdge } from '@/components/SidebarEdge.tsx';
+import { TidyDialog } from '@/components/TidyDialog.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
 import { TerminalPane } from '@/components/TerminalPane.tsx';
 import { Toaster } from '@/components/ui/sonner';
@@ -164,6 +165,9 @@ function Dialogs() {
   }
   if (dialog.kind === 'focus-over') {
     return focus.current ? <FocusOverDialog focus={focus.current} onClose={close} /> : null;
+  }
+  if (dialog.kind === 'tidy') {
+    return <TidyDialog onClose={close} />;
   }
   if (dialog.kind === 'categories') {
     return <CategoriesDialog onClose={close} />;

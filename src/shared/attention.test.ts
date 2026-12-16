@@ -14,6 +14,7 @@ function info(id: string, more: Partial<SessionInfo> = {}): SessionInfo {
     foreground: 'claude',
     cwd: '/Users/me',
     createdAt: 0,
+    touchedAt: 0,
     resumed: false,
     agentSays: null,
     ...more,

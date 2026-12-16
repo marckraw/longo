@@ -29,6 +29,13 @@
       "when": 1797251173213,
       "tag": "0003_even_rockslide",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797440903697,
+      "tag": "0004_living_alex_wilder",
+      "breakpoints": true
     }
   ]
 }

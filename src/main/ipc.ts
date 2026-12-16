@@ -175,6 +175,9 @@ export function registerIpc(parts: IpcParts): void {
   ipcMain.on(channels.sessionSelected, (_event, id: unknown) => {
     parts.restore.noteSelected(sessionIdOrNullSchema.parse(id));
   });
+  ipcMain.on(channels.sessionTouch, (_event, ids: unknown) => {
+    sessions.touch(sessionIdsSchema.parse(ids), Date.now());
+  });
   ipcMain.on(channels.sessionSplits, (_event, splits: unknown) => {
     parts.restore.noteSplits(splitsSchema.parse(splits));
   });
@@ -285,6 +288,11 @@ export function registerIpc(parts: IpcParts): void {
     if (parts.qa.enabled) {
       await focus.age(numberSchema.parse(ms));
       announce();
+    }
+  });
+  ipcMain.handle(channels.qaAgeSessions, (_event, ms: unknown) => {
+    if (parts.qa.enabled) {
+      sessions.age(numberSchema.parse(ms));
     }
   });
   ipcMain.handle(channels.qaFocusNotices, () => parts.focus.notices());

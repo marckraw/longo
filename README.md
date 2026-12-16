@@ -211,6 +211,36 @@ process keeps every focus (`src/main/focus-store.ts`, saved through
 A QA run cannot wait three quarters of an hour, so it makes the focus clock later
 (`qaTools.ageFocus`), and reads the notifications the app would have shown.
 
+## Untouched sessions
+
+A sidebar fills up with sessions that are no longer used. longo. keeps when each session
+was last touched and shows the ones that have gone quiet, so they can be closed in one
+go. It only shows: it never closes a session by itself, never opens the list by itself
+and sends no notification.
+
+- **Touched** means you typed in it, or its agent or its command worked. Looking at a
+  session does not touch it. What the terminal answers a program by itself (which
+  terminal it is, where the cursor is, its colours) is not typing either.
+- **Untouched** is a session at rest that has not been touched for the time chosen in
+  Settings: 1 day, 2 days (the usual), 1 week, or Never, which turns all of this off. A
+  session that is working, waiting for your answer or running a command is in use,
+  however long that has been.
+- **Its row** loses the colour of its agent's mark, and its detail line says "Untouched
+  for 3 days". The row stays where it is.
+- **One line at the foot of the sidebar** says how many there are, only while there is
+  at least one. It opens the list: every untouched session, the longest first, all
+  ticked. Close ends the ticked ones. One you untick stays and counts as touched then,
+  so it is listed again only after the same time has passed.
+- **The two sessions of a pair count as one**: touching either touches both, and they
+  are listed, kept and closed together.
+- **The time is kept through a restart.** The window tells the main process every half
+  minute which sessions were touched, and it is saved with the session. An agent that
+  redraws its conversation as it comes back after a restart has not worked.
+
+The rules are in `src/shared/untouched.ts`, and what counts as the terminal's own
+answer in `src/shared/terminal-replies.ts`. A QA run cannot wait two days, so it makes
+it longer since every session was touched (`qaTools.ageSessions`).
+
 ## Toolkits
 
 A toolkit is the skills and MCP servers an agent has in a session. The pane bar says how

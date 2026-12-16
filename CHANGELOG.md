@@ -2,6 +2,14 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.8.0
+
+- **longo. shows which sessions you stopped using.** A session you have not typed in, and where nothing has worked, for two days is untouched: its row goes grey and says for how long, such as "Untouched for 3 days". A session that is working, waiting for you or running a command is never untouched, however long it has been.
+- **Tidy up in one go.** While there are untouched sessions, one line at the foot of the sidebar says how many. It opens a list of them, the longest first, all ticked: Close ends the ticked ones. One you untick stays, and is not offered again until the same time has passed.
+- **You choose how long.** Settings has a new choice, "Call a session untouched after": 1 day, 2 days, 1 week or Never. longo. never closes a session by itself.
+- **The time is kept through a restart.** Counting starts with this version: after the update every session counts as touched at the moment you restarted.
+- **Only your typing counts as typing.** What the terminal answers a program by itself, such as which terminal it is or what its colours are, was taken for typing. It no longer is, so an agent asking its terminal something does not end "Needs you" or pass for you being there.
+
 ## 0.7.2
 
 - **A long focus name no longer breaks the focus dialog.** A long name under Recent pushed the field, the list and the Start button past the dialog's edge. The name is now cut short with "…", and no dialog can be made wider by what is in it.

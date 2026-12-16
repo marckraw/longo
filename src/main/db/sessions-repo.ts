@@ -31,8 +31,8 @@ export async function loadSavedSessions(db: Database): Promise<Array<SavedSessio
 
 /** Writes a session's details, new or changed. What is saved of its screen is left alone. */
 export async function saveSession(db: Database, record: SessionRecord): Promise<void> {
-  const { id, groupId, givenName, cwd, createdAt, conversation, running } = record;
-  const kept = { groupId, givenName, cwd, createdAt, conversation, running };
+  const { id, groupId, givenName, cwd, createdAt, touchedAt, conversation, running } = record;
+  const kept = { groupId, givenName, cwd, createdAt, touchedAt, conversation, running };
   await db
     .insert(sessions)
     .values({ id, ...kept })

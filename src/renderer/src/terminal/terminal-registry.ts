@@ -9,6 +9,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import { STARTING_SIZE } from '@shared/ipc.ts';
 import type { RestoredSessions, SessionScreen } from '@shared/ipc.ts';
+import { isTerminalReply } from '@shared/terminal-replies.ts';
 import { offeredNotice, restoredNotice } from '@shared/session-restore.ts';
 import { readScreen } from '@shared/session-screen.ts';
 import type { ScreenReading } from '@shared/session-screen.ts';
@@ -77,8 +78,6 @@ const SCREEN_CHECK_MS = 120;
 const SAVED_SCROLLBACK = 5000;
 const RESET = '\u001B[0m';
 const FAINT = '\u001B[2m';
-/** What a terminal sends when it gains or loses focus, for programs that ask to be told. */
-const FOCUS_REPORTS = new Set(['\u001B[I', '\u001B[O']);
 
 const entries = new Map<SessionId, Entry>();
 /** Screens saved before a restart, waiting for their sessions' terminals to be made */
@@ -172,8 +171,9 @@ function create(id: SessionId): Entry {
 
   terminal.onData((data) => {
     hooks?.write(id, data);
-    // Clicking into or out of the window is not typing.
-    if (!FOCUS_REPORTS.has(data)) {
+    // What the terminal answers a program by itself is not typing, and nor is
+    // clicking into or out of the window.
+    if (!isTerminalReply(data)) {
       entry.asRestored = false;
       hooks?.signal(id, { type: 'input' });
     }

@@ -91,6 +91,8 @@ export interface AppApi {
     saveScreens: (screens: Array<SessionScreen>) => Promise<void>;
     /** Says which session is on screen, so the same one is after a restart */
     noteSelected: (id: SessionId | null) => void;
+    /** Says that these sessions were touched just now: typed in, at work, or kept when tidying up */
+    touch: (ids: Array<SessionId>) => void;
     /** Says which sessions are paired, so the same pairs are there after a restart */
     noteSplits: (splits: ReadonlyArray<Split>) => void;
     /** The app is about to quit, and asks what every terminal shows */
@@ -166,6 +168,8 @@ export interface AppApi {
     openedLinks: () => Promise<OpenedLinks>;
     /** Makes it `ms` later for the running focus, or for the time without one */
     ageFocus: (ms: number) => Promise<void>;
+    /** Makes it `ms` longer since every session was touched */
+    ageSessions: (ms: number) => Promise<void>;
     /** The notifications shown when a focus's time ran out */
     focusNotices: () => Promise<FocusNotices>;
     /** Does what clicking such a notification does */
@@ -190,6 +194,7 @@ export const channels = {
   sessionSaveScreens: 'session:save-screens',
   sessionSelected: 'session:selected',
   sessionSplits: 'session:splits',
+  sessionTouch: 'session:touch',
   sessionScreensWanted: 'session:screens-wanted',
   sessionScreensAnswer: 'session:screens-answer',
   groupCreate: 'group:create',
@@ -221,6 +226,7 @@ export const channels = {
   qaFailSaves: 'qa:fail-saves',
   qaOpenedLinks: 'qa:opened-links',
   qaAgeFocus: 'qa:age-focus',
+  qaAgeSessions: 'qa:age-sessions',
   qaFocusNotices: 'qa:focus-notices',
   qaClickFocusNotice: 'qa:click-focus-notice',
   updateInstall: 'update:install',

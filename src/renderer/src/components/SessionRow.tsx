@@ -10,6 +10,7 @@ import {
 import { initialStatus } from '@shared/session-state.ts';
 import { otherSession, splitOf } from '@shared/split.ts';
 import type { SessionId, SessionInfo } from '@shared/types.ts';
+import { untouchedDetail } from '@shared/untouched.ts';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -25,6 +26,7 @@ import {
 } from '@/components/ui/context-menu';
 import { askToCloseSession, jumpTo, moveSession, renameSession } from '@/lib/actions.ts';
 import { categoryColour, categoryOf } from '@/lib/focus-actions.ts';
+import { untouchedTimeOf } from '@/lib/untouched.ts';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store/app-store.ts';
 import { focusTerminal } from '@/terminal/terminal-registry.ts';
@@ -138,6 +140,12 @@ export function SessionRow({ session, index }: SessionRowProps) {
     return categoryColour(categoryOf(categories, current.categoryId)?.colour);
   });
 
+  // Gone untouched for longer than Settings allows: the row says for how long, in place of what it did last.
+  const untouched = useAppStore((state) => {
+    const forMs = untouchedTimeOf(state, session.id);
+    return forMs === null ? null : untouchedDetail(forMs);
+  });
+
   const needsYou = status.agent && status.state === 'needs-you';
   const failed = status.state === 'failed';
 
@@ -175,6 +183,7 @@ export function SessionRow({ session, index }: SessionRowProps) {
               aria-current={selected ? 'true' : undefined}
               data-beside={beside ? 'true' : undefined}
               data-paired={pair?.way}
+              data-untouched={untouched === null ? undefined : 'true'}
               onDragStart={startDrag}
               onDragEnd={() => setDrag({ sessionId: null, over: null })}
               onClick={() => {
@@ -195,7 +204,11 @@ export function SessionRow({ session, index }: SessionRowProps) {
             data-focus-linked
           />
         )}
-        <StateMarker state={status.state} mark={rowMark(session, status.agent)} />
+        <StateMarker
+          state={status.state}
+          mark={rowMark(session, status.agent)}
+          quiet={untouched !== null}
+        />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           {renaming ? (
             <NameField session={session} automaticName={automaticSessionName(session, status)} />
@@ -205,13 +218,14 @@ export function SessionRow({ session, index }: SessionRowProps) {
             </span>
           )}
           <span
+            data-session-detail
             className={cn(
               'text-xs',
               needsYou ? 'line-clamp-2 text-state-needs-you' : 'truncate',
               failed ? 'text-state-failed' : !needsYou && 'text-ink-muted',
             )}
           >
-            {sessionDetail(session, status, now, home)}
+            {untouched ?? sessionDetail(session, status, now, home)}
           </span>
         </span>
         {index < 9 && (

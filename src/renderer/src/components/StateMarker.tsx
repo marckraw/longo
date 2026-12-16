@@ -20,21 +20,30 @@ const STATES: Record<SessionState, { says: string; colour: string }> = {
  * The shape at the start of a row. Its shape says what runs in the session:
  * an agent's own mark, a triangle for a command you ran, a chevron for a shell
  * at its prompt. For an agent its colour says how it is going, and it breathes
- * while the agent works, so working is not told by colour alone.
+ * while the agent works, so working is not told by colour alone. A session that
+ * has gone untouched is `quiet`: its agent's mark loses its colour.
  */
-export function StateMarker({ state, mark }: { state: SessionState; mark: RowMark }) {
+export function StateMarker({
+  state,
+  mark,
+  quiet = false,
+}: {
+  state: SessionState;
+  mark: RowMark;
+  quiet?: boolean;
+}) {
   return (
     <span
       className="flex h-5 w-4 shrink-0 items-center justify-center"
       data-state={state}
       data-mark={mark.kind === 'agent' ? mark.agent : mark.kind}
     >
-      {marker(state, mark)}
+      {marker(state, mark, quiet)}
     </span>
   );
 }
 
-function marker(state: SessionState, mark: RowMark) {
+function marker(state: SessionState, mark: RowMark, quiet: boolean) {
   if (mark.kind === 'agent') {
     const { says, colour } = STATES[state];
     return (
@@ -43,7 +52,7 @@ function marker(state: SessionState, mark: RowMark) {
         aria-label={`${AGENT_MARK_NAMES[mark.agent]}, ${says}`}
         className={cn(
           'flex',
-          colour,
+          quiet ? 'text-ink-faint' : colour,
           state === 'working' && 'animate-pulse motion-reduce:animate-none',
         )}
       >

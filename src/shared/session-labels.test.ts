@@ -19,6 +19,7 @@ const shell: SessionInfo = {
   foreground: 'zsh',
   cwd: '/Users/me/Downloads',
   createdAt: 0,
+  touchedAt: 0,
   resumed: false,
   agentSays: null,
 };

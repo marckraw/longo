@@ -87,6 +87,9 @@ const api: AppApi = {
     noteSelected: (id) => {
       ipcRenderer.send(channels.sessionSelected, id);
     },
+    touch: (ids) => {
+      ipcRenderer.send(channels.sessionTouch, ids);
+    },
     noteSplits: (splits) => {
       ipcRenderer.send(channels.sessionSplits, splits);
     },
@@ -156,6 +159,7 @@ const api: AppApi = {
     clickNotification: (id) => tell(channels.qaClickNotification, id),
     openedLinks: () => ask(openedLinksSchema, channels.qaOpenedLinks),
     ageFocus: (ms) => tell(channels.qaAgeFocus, ms),
+    ageSessions: (ms) => tell(channels.qaAgeSessions, ms),
     focusNotices: () => ask(focusNoticesSchema, channels.qaFocusNotices),
     clickFocusNotice: () => tell(channels.qaClickFocusNotice),
   },

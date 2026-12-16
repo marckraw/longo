@@ -23,6 +23,7 @@ import {
 } from '@shared/split.ts';
 import type { PaneSide, Split, SplitWay } from '@shared/split.ts';
 import type { Group, GroupId, SessionId, SessionInfo } from '@shared/types.ts';
+import { UNTOUCHED_AFTER_DEFAULT } from '@shared/untouched.ts';
 
 /** The link the pointer is on: whose terminal it is in, where it goes, and which corner says so. */
 export interface PointedAt {
@@ -55,6 +56,8 @@ export type OpenDialog =
   | { kind: 'close-all'; groupId: GroupId }
   | { kind: 'close-session'; sessionId: SessionId }
   | { kind: 'settings' }
+  /** The sessions that have gone untouched, to close or keep */
+  | { kind: 'tidy' }
   /** Jump to a session. `here`: opened from a pane's name, so what is chosen takes that pane's place in its pair. */
   | { kind: 'jump'; here: boolean }
   | null;
@@ -195,6 +198,7 @@ export const useAppStore = create<Store>((set, get) => ({
     tellWhenNeeded: true,
     sidebarWidth: SIDEBAR.usual,
     askFocus: true,
+    untouchedAfter: UNTOUCHED_AFTER_DEFAULT,
   },
   focus: { current: null, categories: [], withoutSince: Date.now(), version: -1 },
   focusLog: [],
