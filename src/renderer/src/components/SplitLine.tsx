@@ -13,8 +13,8 @@ interface SplitLineProps {
   share: number;
   /** How much room the panes have along the split, in points */
   room: number;
-  /** The least a pane may have of it */
-  floor: number;
+  /** The least the line may leave a pane of it */
+  least: number;
 }
 
 /** Ends a drag: the line stays where it was dragged to, and typing goes on where it was. */
@@ -34,7 +34,7 @@ function letGo(): void {
  * Double-click makes them even again, and the arrow keys move it a step.
  * Neither pane goes under its least.
  */
-export function SplitLine({ area, way, share, room, floor }: SplitLineProps) {
+export function SplitLine({ area, way, share, room, least }: SplitLineProps) {
   const held = useAppStore((state) => state.splitDrag !== null);
   const setDrag = useAppStore((state) => state.setSplitDrag);
   const setShare = useAppStore((state) => state.setSplitShare);
@@ -46,7 +46,7 @@ export function SplitLine({ area, way, share, room, floor }: SplitLineProps) {
       return share;
     }
     const point = beside ? event.clientX - box.left : event.clientY - box.top;
-    return fitShare(shareAt(point, room), room, floor);
+    return fitShare(shareAt(point, room), room, least);
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>): void => {
@@ -68,7 +68,7 @@ export function SplitLine({ area, way, share, room, floor }: SplitLineProps) {
     const on = beside ? 'ArrowRight' : 'ArrowDown';
     if (event.key === back || event.key === on) {
       event.preventDefault();
-      setShare(fitShare(share + (event.key === on ? SHARE_STEP : -SHARE_STEP), room, floor));
+      setShare(fitShare(share + (event.key === on ? SHARE_STEP : -SHARE_STEP), room, least));
     }
   };
 
@@ -88,7 +88,7 @@ export function SplitLine({ area, way, share, room, floor }: SplitLineProps) {
       onPointerUp={letGo}
       onPointerCancel={letGo}
       onDragStart={(event) => event.preventDefault()}
-      onDoubleClick={() => setShare(fitShare(0.5, room, floor))}
+      onDoubleClick={() => setShare(fitShare(0.5, room, least))}
       onKeyDown={onKeyDown}
       className={cn(
         'group relative z-10 shrink-0 touch-none bg-line outline-none select-none no-drag',

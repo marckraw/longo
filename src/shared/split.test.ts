@@ -9,6 +9,7 @@ import {
   openNextTo,
   otherSession,
   paneFloor,
+  paneLeast,
   paneName,
   paneOf,
   partnerOf,
@@ -242,17 +243,35 @@ describe('pairs read back after a restart', () => {
 describe('room for two panes', () => {
   const cell = { width: 7.8, height: 21 };
 
-  it('needs 80 columns across, as the designs say: 672 points', () => {
-    expect(paneFloor('beside', cell)).toBe(672);
+  it('needs 80 columns across, as the designs say: 624 points, the space around them and the scrollbar', () => {
+    expect(paneFloor('beside', cell)).toBe(624 + 48 + 14);
   });
 
   it('needs 10 rows and the pane bar down', () => {
     expect(paneFloor('below', cell)).toBe(210 + 36 + 53);
   });
 
-  it('folds when both cannot have their least', () => {
+  it('folds when both cannot have that much', () => {
     expect(folds(1345, 672)).toBe(false);
     expect(folds(1344, 672)).toBe(true);
+  });
+
+  it('lets the line leave a pane 50 columns across', () => {
+    expect(paneLeast('beside', cell)).toBe(390 + 48 + 14);
+  });
+
+  it('leaves a stacked pane the same 10 rows as before', () => {
+    expect(paneLeast('below', cell)).toBe(paneFloor('below', cell));
+  });
+
+  it('gives one pane two thirds, in the narrowest room that shows two', () => {
+    const room = 2 * paneFloor('beside', cell) + 1;
+    const least = paneLeast('beside', cell);
+    expect(folds(room, paneFloor('beside', cell))).toBe(false);
+    expect(fitShare(1, room, least)).toBeGreaterThanOrEqual(2 / 3);
+    expect(fitShare(0, room, least)).toBeLessThanOrEqual(1 / 3);
+    // And the pane that gave way keeps its 50 columns.
+    expect((1 - fitShare(1, room, least)) * (room - 1)).toBeCloseTo(least);
   });
 
   it('moves the line only as far as leaves both panes their least', () => {
@@ -261,7 +280,7 @@ describe('room for two panes', () => {
     expect(fitShare(0.9, 2001, 500)).toBe(0.75);
   });
 
-  it('is even when the split is folded', () => {
+  it('is even when the room has not got the least for both', () => {
     expect(fitShare(0.9, 900, 500)).toBe(0.5);
   });
 
