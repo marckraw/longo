@@ -2,6 +2,10 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.9.1
+
+- **Return starts the focus after you make a category.** In the focus dialog, typing a new category's name and pressing Return left the keyboard on the dialog itself, where a second Return did nothing: you had to click Start, or click back into the name. The keys now go back to the end of the name, so Return starts the focus and typing adds to the name. Esc in the category's field does the same.
+
 ## 0.9.0
 
 - **A split can hold more than two sessions.** Command D and Shift Command D now work in every pane, so a pane of a split can be split again: an agent in the left half and four commands in a column on the right, or an agent on top and a row of commands under it. A new pane goes right after the one you are in and gets an even part of the room.
