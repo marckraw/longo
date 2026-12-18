@@ -74,9 +74,11 @@ e2e            Playwright tests that start the real app.
   in one thin box, which is the only sign of a pair. Option Command and an arrow moves
   between the panes, and Shift Command Enter shows one pane or both. The rules are in
   `src/shared/split.ts`, and why they are what they are is in
-  `docs/ADRs/0001-a-split-is-a-pair-in-one-group.md`. A pane is never under 80 columns
-  wide or 10 rows tall: with less room the split folds to one pane at a time. Pairs are
-  kept through a restart.
+  `docs/ADRs/0001-a-split-is-a-pair-in-one-group.md`. Two panes are shown where each
+  can have 80 columns, or 10 rows when stacked: with less room the split folds to one
+  pane at a time. Drag the line between them to give one pane more, until the other is
+  down to 50 columns, which is two thirds of the room or more; double-click the line to
+  make them even. Pairs are kept through a restart.
 - **The sidebar's width** is yours: drag its right edge, between 220 and 480 points.
   Double-click the edge to put it back to 304. The width is kept with the settings,
   and the terminal is told its new size once, when you let go.

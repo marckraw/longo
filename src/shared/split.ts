@@ -34,8 +34,14 @@ export interface CellSize {
   height: number;
 }
 
-/** A pane is never smaller than this. */
+/** Two panes are shown only where each can have this much. With less room the split folds. */
 export const PANE_FLOOR = { cols: 80, rows: 10 } as const;
+/**
+ * How small the line can make one pane, to give the other the rest. Fifty
+ * columns leaves the other pane two thirds of the room, or more, wherever two
+ * are shown.
+ */
+export const PANE_LEAST = { cols: 50, rows: 10 } as const;
 /** The line between two panes, in points. */
 export const SPLIT_LINE = 1;
 /** How far an arrow key moves the line. */
@@ -43,8 +49,12 @@ export const SHARE_STEP = 0.05;
 /** More pairs than this are not kept: far more than there are sessions to pair. */
 export const SPLITS_MAX = 200;
 const EVEN = 0.5;
-/** The space around a pane's terminal, and the bar above it, in points. */
-const PANE_EDGES = { across: 48, down: 36, bar: 53 } as const;
+/**
+ * What a pane has that is not columns or rows, in points: the space around its
+ * terminal (24 each side, 36 above and below together), the 14 the terminal
+ * keeps free for its scrollbar, and the bar above it.
+ */
+const PANE_EDGES = { across: 48 + 14, down: 36, bar: 53 } as const;
 
 /** Which pane of a pair a session is in, or null if it is not in that pair. */
 export function paneOf(split: Split | null, id: SessionId | null): PaneSide | null {
@@ -280,26 +290,39 @@ export function paneName(way: SplitWay, side: PaneSide): 'left' | 'right' | 'top
   return side === 'first' ? 'top' : 'bottom';
 }
 
-/** The least room a pane needs along the split, in points: 80 columns across, or 10 rows down. */
-export function paneFloor(way: SplitWay, cell: CellSize): number {
+/** The room a pane of this many columns and rows takes along the split, in points. */
+function roomFor(size: { cols: number; rows: number }, way: SplitWay, cell: CellSize): number {
   return way === 'beside'
-    ? Math.ceil(PANE_FLOOR.cols * cell.width) + PANE_EDGES.across
-    : Math.ceil(PANE_FLOOR.rows * cell.height) + PANE_EDGES.down + PANE_EDGES.bar;
+    ? Math.ceil(size.cols * cell.width) + PANE_EDGES.across
+    : Math.ceil(size.rows * cell.height) + PANE_EDGES.down + PANE_EDGES.bar;
 }
 
-/** True when the room cannot give both panes their least: the split shows one pane at a time. */
+/** The room each pane must have for two to be shown, in points: 80 columns across, or 10 rows down. */
+export function paneFloor(way: SplitWay, cell: CellSize): number {
+  return roomFor(PANE_FLOOR, way, cell);
+}
+
+/** The least room the line can leave a pane, in points: 50 columns across, or 10 rows down. */
+export function paneLeast(way: SplitWay, cell: CellSize): number {
+  return roomFor(PANE_LEAST, way, cell);
+}
+
+/** True when the room cannot give both panes this much: the split shows one pane at a time. */
 export function folds(room: number, floor: number): boolean {
   return room < 2 * floor + SPLIT_LINE;
 }
 
-/** The share the first pane gets, moved as little as it takes to leave both panes their least. */
-export function fitShare(share: number, room: number, floor: number): number {
+/**
+ * The share the first pane gets, moved as little as it takes to leave both
+ * panes their least. Even when the room has not got that much for both.
+ */
+export function fitShare(share: number, room: number, least: number): number {
   const both = room - SPLIT_LINE;
-  if (both <= 0 || folds(room, floor)) {
+  if (both <= 0 || folds(room, least)) {
     return EVEN;
   }
-  const least = floor / both;
-  return Math.min(Math.max(share, least), 1 - least);
+  const edge = least / both;
+  return Math.min(Math.max(share, edge), 1 - edge);
 }
 
 /** The share that puts the line at a place in the room, counted in points from the room's start. */

@@ -137,7 +137,7 @@ Two panes on screen at once, side by side or one above the other, showing a pair
 Two sessions that are shown together. The pair belongs to the two sessions, not to the window: going to either shows both, and each pair keeps its own layout. A session is in one pair at most. A pair lives in one group, or in none: pairing a session from elsewhere brings it over, and moving one moves the other. In the sidebar its two rows are listed together in one thin box, which is the only sign of a pair. Going somewhere never changes a pair. Unpair ends it.
 
 **Folded**
-What a split is when the window has no room for both panes: one pane at a time, with a switch in the pane bar. Show alone does the same on purpose. A pane is never narrower than 80 columns or shorter than 10 rows.
+What a split is when the window has no room for both panes: one pane at a time, with a switch in the pane bar. Show alone does the same on purpose. Two panes are shown where each can have 80 columns, or 10 rows when stacked. Once they are shown, the line between them can leave one pane as few as 50 columns.
 
 **Pane bar**
 The strip above a pane that says which session it shows and that session's current folder. Its right end holds the split's buttons, and clicking the session's name opens Jump for that pane.

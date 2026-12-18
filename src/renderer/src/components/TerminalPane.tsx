@@ -17,6 +17,7 @@ import {
   fitShare,
   folds,
   paneFloor,
+  paneLeast,
   paneName,
   paneOf,
   shownSplit,
@@ -484,15 +485,16 @@ export function TerminalPane() {
 
   const way = split?.way ?? null;
   const along = room === null || way === null ? null : way === 'beside' ? room.width : room.height;
-  const floor = way === null ? 0 : paneFloor(way, cellSize());
   // Too little room for two: the split folds to the pane you are in.
-  const folded = along !== null && folds(along, floor);
+  const folded = along !== null && way !== null && folds(along, paneFloor(way, cellSize()));
+  // With room for two, the line can still leave one pane less than that.
+  const least = way === null ? 0 : paneLeast(way, cellSize());
   const share =
     split === null
       ? 1
       : along === null
         ? split.share
-        : fitShare(splitDrag ?? split.share, along, floor);
+        : fitShare(splitDrag ?? split.share, along, least);
   const mine = paneOf(split, selectedId) ?? 'first';
   const alone = split?.alone === true;
   const both = split !== null && !folded && !alone;
@@ -547,7 +549,7 @@ export function TerminalPane() {
             // Whole points: a terminal drawn across half a point is drawn blurred.
             size={Math.round(share * (along - SPLIT_LINE))}
           />
-          <SplitLine area={area} way={split.way} share={share} room={along} floor={floor} />
+          <SplitLine area={area} way={split.way} share={share} room={along} least={least} />
           <Pane
             key="second"
             sessionId={split.second}

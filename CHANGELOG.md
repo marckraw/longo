@@ -2,6 +2,11 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.8.1
+
+- **One pane of a split can take two thirds of the window, or more.** The line between two panes stopped when either was down to 80 columns, which on most windows is close to the middle. It now goes on until the smaller pane has 50 columns, so an agent can have the room and the shell beside it a narrow strip. When a split shows two panes and when it folds to one is unchanged.
+- **A pane at its limit has the columns the rule says.** The room the terminal keeps free for its scrollbar was not counted, so a pane at "80 columns" had 78. It is counted now. A split side by side therefore needs 28 points more of the window before it shows two panes.
+
 ## 0.8.0
 
 - **longo. shows which sessions you stopped using.** A session you have not typed in, and where nothing has worked, for two days is untouched: its row goes grey and says for how long, such as "Untouched for 3 days". A session that is working, waiting for you or running a command is never untouched, however long it has been.

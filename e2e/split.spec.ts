@@ -149,6 +149,36 @@ test('a split pairs a new session with this one, shows one pane or both, and is 
     expect(Math.abs(left.w - right.w)).toBeLessThanOrEqual(1);
     expect(left.w).toBeGreaterThanOrEqual(672);
     await shot(page, 'split-side-by-side');
+
+    // The line goes well past even. Dragged right as far as it goes, the left
+    // pane has more than two thirds, and the right one is left its 50 columns.
+    const bar = await line(page).boundingBox();
+    const lineX = (bar?.x ?? 0) + (bar?.width ?? 0) / 2;
+    const lineY = (bar?.y ?? 0) + (bar?.height ?? 0) / 2;
+    await page.mouse.move(lineX, lineY);
+    await page.mouse.down();
+    await page.mouse.move(lineX + 200, lineY, { steps: 4 });
+    await page.mouse.move(1436, lineY, { steps: 6 });
+    await page.mouse.up();
+    const wide = await size(page, 'first');
+    const narrow = await size(page, 'second');
+    expect(wide.w).toBeGreaterThan(2 * narrow.w);
+    // Well under what each pane needs for two to be shown at all.
+    expect(narrow.w).toBeLessThan(672 * 0.7);
+    // Its shell is told how wide it now is.
+    await menu(app, 'pane-second');
+    await expect(pane(page, 'second').locator('.xterm-helper-textarea')).toBeFocused();
+    await page.keyboard.type('echo cols-$(tput cols)');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => terminalText(page, second)).toContain('cols-50');
+    await shot(page, 'split-two-thirds');
+    // The other way, the left pane is the one left with 50 columns.
+    await line(page).hover();
+    await page.mouse.down();
+    await page.mouse.move(4, lineY, { steps: 8 });
+    await page.mouse.up();
+    expect(Math.abs((await size(page, 'first')).w - narrow.w)).toBeLessThanOrEqual(1);
+    await menu(app, 'pane-first');
     await page.getByRole('button', { name: 'Show the sidebar' }).click();
 
     // Unpair, in a row's menu, ends the pair. Both sessions go on, and you stay where you are.
