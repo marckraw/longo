@@ -116,6 +116,12 @@ creates sessions and groups the way a person would. Because a real agent
 cannot be made to "need you" on command, a run pins sessions into fixed states to
 photograph them. The screenshots are meant to be laid over the designs.
 
+`LONGO_QA_SCALE=1 pnpm qa` draws the window as a screen that is not Retina does. A
+character is then 7 points wide where a Retina screen has 7.5, so more columns fit a
+pane. The machine that builds a release has such a screen, and the QA tests run there
+only when a version is tagged, so run them this way before tagging. Screenshots taken
+this way are not the ones to commit.
+
 ## How a session's state is worked out
 
 The row of a session running an agent says working, needs you, in the background or
@@ -366,17 +372,26 @@ A release is a version tag on a commit `main` has, with its notes in `CHANGELOG.
 1. **Write the notes.** Add a `## <version>` section at the top of `CHANGELOG.md` saying
    what the release brings, one line per entry, and commit it. That section becomes the
    release's body on GitHub.
-2. **Bump, tag and push.**
+2. **Bump the version, through a pull request.** `main` takes no pushes of its own.
 
    ```sh
-   pnpm version patch          # or minor, or major: bumps package.json and tags the commit
-   git push --follow-tags
+   git switch -c release-<version>
+   pnpm version patch --no-git-tag-version   # or minor, or major: bumps package.json
+   git commit -am "<version>" && git push -u origin HEAD
    ```
 
-   `pnpm version` stops before it commits or tags when `CHANGELOG.md` has no notes for the
-   new version, so a forgotten section costs nothing.
+   `pnpm version` stops when `CHANGELOG.md` has no notes for the new version, so a
+   forgotten section costs nothing. Merge the pull request when its check is green.
 
-3. **Watch the run**: Actions → Release, about a quarter of an hour.
+3. **Run the QA as the build machine will**: `LONGO_QA_SCALE=1 pnpm qa`, on `main`.
+4. **Tag `main` and push the tag.**
+
+   ```sh
+   git switch main && git pull
+   git tag -a v<version> -m "<version>" && git push origin v<version>
+   ```
+
+5. **Watch the run**: Actions → Release, about a quarter of an hour.
 
 The Release workflow, in order:
 

@@ -524,10 +524,19 @@ test('a split holds more than two: a main pane, and a column of commands beside 
   }
   expect(boxes[1]?.y).toBeGreaterThan(boxes[0]?.y ?? 0);
   expect(boxes[2]?.y).toBeGreaterThan(boxes[1]?.y ?? 0);
-  // Every pane has its own shell, told its own size.
+  // Every pane has its own shell, told its own size: a third of the window's
+  // height, and no fewer than the 80 columns a pane beside another is promised.
+  // How many more depends on the screen: a character is 7.5 points wide on a
+  // Retina one and 7 on any other, which the machine that builds a release has.
   await page.keyboard.type('echo rows-$(tput lines)-cols-$(tput cols)');
   await page.keyboard.press('Enter');
-  await expect.poll(() => terminalText(page, three)).toMatch(/rows-[78]-cols-8\d/);
+  const told = /rows-(\d+)-cols-(\d+)/;
+  await expect.poll(() => terminalText(page, three)).toMatch(told);
+  const [, rows = '', cols = ''] = told.exec(await terminalText(page, three)) ?? [];
+  expect(Number(rows)).toBeGreaterThanOrEqual(5);
+  expect(Number(rows)).toBeLessThanOrEqual(9);
+  expect(Number(cols)).toBeGreaterThanOrEqual(80);
+  expect(Number(cols)).toBeLessThanOrEqual(95);
   await page.waitForTimeout(300);
   await shot(page, 'split-main-and-column');
 

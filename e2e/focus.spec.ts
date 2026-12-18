@@ -36,6 +36,18 @@ async function startFocus(page: Page, typed: string): Promise<void> {
   await expect(dialog).toBeHidden();
 }
 
+/**
+ * Starts the focus the dialog holds, with its button, and waits for the dialog to
+ * go. Not with Return in the name: when the field for a new category goes away the
+ * dialog takes the keys itself, twice within a few milliseconds, and a field that
+ * is given them in between loses them again. Return then starts nothing.
+ */
+async function startWithButton(page: Page): Promise<void> {
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Start' }).click();
+  await expect(dialog).toBeHidden();
+}
+
 async function finishNow(page: Page): Promise<void> {
   await strip(page).click();
   await page.getByRole('menuitem', { name: 'Finish now' }).click();
@@ -325,14 +337,14 @@ test('the focus log says what you did, by day, and survives a restart', async ()
     await strip(page).click();
     await nameField(page).fill('Fix preset sync #backpack');
     await newCategory(page, 'EF work');
-    await nameField(page).press('Enter');
+    await startWithButton(page);
     await later(page, 30);
     await finishNow(page);
 
     await strip(page).click();
     await nameField(page).fill('Release 0.2.4 #release');
     await newCategory(page, 'longo.');
-    await nameField(page).press('Enter');
+    await startWithButton(page);
     await later(page, 20);
     await finishNow(page);
 
@@ -340,7 +352,7 @@ test('the focus log says what you did, by day, and survives a restart', async ()
     await nameField(page).fill('Pay the car insurance');
     // Clicking the chosen category again clears it.
     await dialog.getByRole('button', { name: 'longo.', exact: true }).click();
-    await nameField(page).press('Enter');
+    await startWithButton(page);
     await later(page, 10);
     await finishNow(page);
 

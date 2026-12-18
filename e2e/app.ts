@@ -32,8 +32,15 @@ export async function launch(options: LaunchOptions = {}): Promise<RunningApp> {
   mkdirSync(screenshots, { recursive: true });
   // LONGO_EXECUTABLE points the run at a packaged app instead of the build in out/.
   const packaged = process.env['LONGO_EXECUTABLE'];
+  // LONGO_QA_SCALE=1 draws the window as a screen that is not Retina does, which is
+  // what the machine that builds a release has. A character is then a whole number
+  // of pixels wide, 7 where a Retina screen has 7.5, so more columns fit a pane.
+  const scale = process.env['LONGO_QA_SCALE'];
+  const switches = scale === undefined ? [] : [`--force-device-scale-factor=${scale}`];
   const app = await electron.launch({
-    ...(packaged === undefined ? { args: [root] } : { executablePath: packaged, args: [] }),
+    ...(packaged === undefined
+      ? { args: [root, ...switches] }
+      : { executablePath: packaged, args: switches }),
     cwd: root,
     // Playwright pretends the system is in light mode unless told otherwise.
     colorScheme: options.appearance ?? 'dark',

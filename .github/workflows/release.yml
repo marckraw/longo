@@ -1,8 +1,9 @@
 name: Release
 
 # A release is a version tag on a commit main has. Write the version's notes in
-# CHANGELOG.md, then:
-#   pnpm version patch && git push --follow-tags
+# CHANGELOG.md, bump package.json through a pull request, then tag main and push the
+# tag:
+#   git tag -a v<version> -m "<version>" && git push origin v<version>
 # The workflow checks the tag, its notes and its secrets in the first minute, checks
 # the code, drives the real app through its QA tests, then builds, signs and notarises
 # it, checks the app as a Mac would, and publishes it. The installed app picks the new
