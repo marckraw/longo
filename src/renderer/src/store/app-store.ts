@@ -9,19 +9,18 @@ import type { SessionSignal, SessionStatus } from '@shared/session-state.ts';
 import { SIDEBAR } from '@shared/sidebar.ts';
 import {
   choose,
-  goToPane,
+  goToward,
   inOneSection,
   listedUnits,
   openNextTo,
   putHere,
   restoredSplits,
+  takenOut,
   toggleAlone,
-  turned,
-  unpaired,
   withoutEnded,
-  withShare,
+  withShares,
 } from '@shared/split.ts';
-import type { PaneSide, Split, SplitWay } from '@shared/split.ts';
+import type { Room, Split, SplitWay, Toward } from '@shared/split.ts';
 import type { Group, GroupId, SessionId, SessionInfo } from '@shared/types.ts';
 import { UNTOUCHED_AFTER_DEFAULT } from '@shared/untouched.ts';
 
@@ -58,9 +57,18 @@ export type OpenDialog =
   | { kind: 'settings' }
   /** The sessions that have gone untouched, to close or keep */
   | { kind: 'tidy' }
-  /** Jump to a session. `here`: opened from a pane's name, so what is chosen takes that pane's place in its pair. */
+  /** Jump to a session. `here`: opened from a pane's name, so what is chosen takes that pane's place in its split. */
   | { kind: 'jump'; here: boolean }
   | null;
+
+/** A line of the split on screen while it is being dragged: which one, and the shares it has given so far. */
+export interface SplitDrag {
+  /** The side whose panes the line lies between, or null for a line between two sides */
+  side: number | null;
+  /** The line after the thing with this number */
+  index: number;
+  shares: ReadonlyArray<number>;
+}
 
 interface Store {
   sessions: Array<SessionInfo>;
@@ -78,10 +86,12 @@ interface Store {
   view: 'terminal' | 'focus-log' | 'landscape';
   /** The session you are in: the one that takes what you type */
   selectedId: SessionId | null;
-  /** The pairs of sessions that are shown together. The one on screen is the pair of the session you are in. */
+  /** The splits: sessions that are shown together. The one on screen is the split of the session you are in. */
   splits: ReadonlyArray<Split>;
-  /** The first pane's share while the line between the panes is being dragged, or null when it is not */
-  splitDrag: number | null;
+  /** The line between panes that is being dragged, or null when none is */
+  splitDrag: SplitDrag | null;
+  /** The space the panes share, in points, or null before it is known */
+  paneRoom: Room | null;
   /** When you were last in each session, in ms. Jump lists the most recent first. */
   seenAt: Record<SessionId, number>;
   statuses: Record<SessionId, SessionStatus>;
@@ -97,7 +107,7 @@ interface Store {
   now: number;
   /** A session that was just asked for and should be selected once it exists */
   pendingId: SessionId | null;
-  /** If that session was asked for as a second pane, which way; null if it takes the pane you are in */
+  /** If that session was asked for as a new pane, which way; null if it takes the pane you are in */
   pendingWay: SplitWay | null;
   /** Sessions whose status a QA run has pinned */
   pinned: Array<SessionId>;
@@ -105,22 +115,23 @@ interface Store {
   drag: { sessionId: SessionId | null; over: GroupId | 'ungrouped' | null };
 
   applyState: (state: AppState) => void;
-  /** Goes to a session. Its pair, if it has one, is shown with it. */
+  /** Goes to a session. Its split, if it has one, is shown with it. */
   select: (id: SessionId | null) => void;
-  /** Shows a session in the pane next to the one you are in, making the pair if there is none, and goes there */
+  /** Shows a session in a new pane next to the one you are in, making the split if there is none, and goes there */
   openNextTo: (id: SessionId, way: SplitWay) => void;
   /** Shows a session in the pane you are in, in place of the one that is there */
   putHere: (id: SessionId) => void;
-  /** Shows only the pane you are in, or both again. The pair is kept. */
+  /** Shows only the pane you are in, or all of them again. The split is kept. */
   toggleAlone: () => void;
-  /** Side by side becomes stacked, and the other way round */
-  turnSplit: () => void;
-  /** Ends the pair a session is in */
-  unpair: (id: SessionId) => void;
-  goToPane: (side: PaneSide) => void;
-  setSplitShare: (share: number) => void;
-  setSplitDrag: (share: number | null) => void;
-  /** Puts back the pairs there were before a restart, those whose sessions came back */
+  /** Takes a session out of its split. The others stay together. */
+  takeOut: (id: SessionId) => void;
+  /** Goes to the pane that lies that way */
+  goToward: (to: Toward) => void;
+  /** Gives the sides of the split on screen, or the panes of one side, new shares. It ends a drag. */
+  setSplitShares: (side: number | null, shares: ReadonlyArray<number>) => void;
+  setSplitDrag: (drag: SplitDrag | null) => void;
+  setPaneRoom: (room: Room) => void;
+  /** Puts back the splits there were before a restart, with the sessions that came back */
   restoreSplits: (splits: ReadonlyArray<Split>) => void;
   signal: (id: SessionId, signal: SessionSignal) => void;
   /**
@@ -162,8 +173,8 @@ export function sectionIn(
 
 /**
  * Sessions in the order the sidebar lists them: ungrouped first, then group by
- * group, oldest first. Two sessions that are paired and in the same section
- * are listed together, so their rows can be drawn joined.
+ * group, oldest first. The sessions of a split are listed together, so their
+ * rows can be drawn joined.
  */
 export function orderedSessions(
   sessions: Array<SessionInfo>,
@@ -207,6 +218,7 @@ export const useAppStore = create<Store>((set, get) => ({
   selectedId: null,
   splits: [],
   splitDrag: null,
+  paneRoom: null,
   seenAt: {},
   statuses: {},
   dialog: null,
@@ -254,9 +266,9 @@ export const useAppStore = create<Store>((set, get) => ({
     }
     const ordered = orderedSessions(state.sessions, state.groups, splits);
     const alive = new Set(ordered.map((session) => session.id));
-    // A pair that has lost a session ends, and you are in the one that is left.
+    // A session that has ended leaves its split, and you are in a pane that is left.
     const ended = withoutEnded({ selectedId, splits }, alive);
-    // So does one whose sessions are no longer in the same group: a pair lives in one place.
+    // A split whose sessions are no longer in the same group ends: it lives in one place.
     const left = {
       selectedId: ended.selectedId,
       splits: inOneSection(ended.splits, sectionIn(state.sessions, state.groups)),
@@ -329,28 +341,25 @@ export const useAppStore = create<Store>((set, get) => ({
     set(toggleAlone({ selectedId, splits }));
   },
 
-  turnSplit: () => {
+  takeOut: (id) => {
     const { selectedId, splits } = get();
-    set(turned({ selectedId, splits }));
+    set(takenOut({ selectedId, splits }, id));
   },
 
-  unpair: (id) => {
-    const { selectedId, splits } = get();
-    set(unpaired({ selectedId, splits }, id));
+  goToward: (to) => {
+    const { selectedId, splits, seenAt } = get();
+    set({ ...goToward({ selectedId, splits }, to, seenAt), view: 'terminal' });
   },
 
-  goToPane: (side) => {
-    const { selectedId, splits } = get();
-    set({ ...goToPane({ selectedId, splits }, side), view: 'terminal' });
-  },
-
-  setSplitShare: (share) => {
+  setSplitShares: (side, shares) => {
     const { selectedId, splits } = get();
     // It ends a drag of the line, as setting the sidebar's width ends a drag of its edge.
-    set({ ...withShare({ selectedId, splits }, share), splitDrag: null });
+    set({ ...withShares({ selectedId, splits }, side, shares), splitDrag: null });
   },
 
   setSplitDrag: (splitDrag) => set({ splitDrag }),
+
+  setPaneRoom: (paneRoom) => set({ paneRoom }),
 
   restoreSplits: (splits) => {
     const { sessions, groups } = get();

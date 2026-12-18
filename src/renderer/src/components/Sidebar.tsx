@@ -1,6 +1,6 @@
 import { BrushCleaning, FolderPlus, PanelLeft, Plus, Search, TriangleAlert } from 'lucide-react';
 import type { DragEvent, ReactNode } from 'react';
-import { listedUnits, paneOf, shownSplit } from '@shared/split.ts';
+import { listedUnits, placeOf, shownSplit } from '@shared/split.ts';
 import type { Group, GroupId, SessionInfo } from '@shared/types.ts';
 import { tidyLine } from '@shared/untouched.ts';
 import { moveSession, newSession } from '@/lib/actions.ts';
@@ -69,9 +69,9 @@ function LandingLine() {
 }
 
 /**
- * The rows of one section. Two sessions that are paired are drawn as one unit:
- * a thin box around both rows, which says which goes with which without a mark
- * on either. While the pair is on screen the box is filled, a little.
+ * The rows of one section. The sessions of a split are drawn as one unit: a
+ * thin box around their rows, which says which go together without a mark on
+ * any of them. While the split is on screen the box is filled, a little.
  */
 function Rows({
   sessions,
@@ -105,7 +105,7 @@ function Rows({
         data-pair
         className={cn(
           'flex flex-col gap-0.5 rounded-lg ring-1 ring-line',
-          shown !== null && paneOf(shown, first.id) !== null && 'bg-surface-selected/40',
+          shown !== null && placeOf(shown, first.id) !== null && 'bg-surface-selected/40',
         )}
       >
         {rows.map((session) => (

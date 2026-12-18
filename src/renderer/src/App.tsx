@@ -80,7 +80,7 @@ function runCommand(command: AppCommand): void {
       void splitNew(command.way);
       return;
     case 'show-alone':
-      // Only the pane you are in, or both again. The pair is kept.
+      // Only the pane you are in, or all of them again. The split is kept.
       if (shownSplit(state) !== null) {
         state.toggleAlone();
         if (state.selectedId) {
@@ -90,10 +90,12 @@ function runCommand(command: AppCommand): void {
       return;
     case 'go-to-pane': {
       // With one pane there is nowhere to go, and nothing over the terminal is closed for it.
-      const split = shownSplit(state);
-      if (split !== null) {
-        state.goToPane(command.side);
-        focusTerminal(split[command.side]);
+      if (shownSplit(state) !== null) {
+        state.goToward(command.to);
+        const { selectedId } = useAppStore.getState();
+        if (selectedId) {
+          focusTerminal(selectedId);
+        }
       }
       return;
     }

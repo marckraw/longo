@@ -1,72 +1,129 @@
 import { describe, expect, it } from 'vitest';
 import {
   choose,
-  fitShare,
+  evenShares,
+  fitShares,
   folds,
-  goToPane,
+  fromPair,
+  goToward,
+  hasRoomNextTo,
   inOneSection,
+  lineAt,
   listedUnits,
+  membersOf,
+  movedLine,
+  nextSession,
   openNextTo,
-  otherSession,
+  otherSessions,
+  othersOf,
+  pairOf,
   paneFloor,
   paneLeast,
-  paneName,
-  paneOf,
-  partnerOf,
+  placeOf,
   putHere,
   restoredSplits,
-  shareAt,
+  sessionsOf,
   shownSplit,
   splitOf,
+  takenOut,
   toggleAlone,
-  turned,
-  unpaired,
+  wholeSizes,
   withoutEnded,
-  withShare,
+  withShares,
 } from './split.ts';
-import type { Shown, Split } from './split.ts';
+import type { Shown, Split, SplitWay } from './split.ts';
 
-// Two projects, each an agent and a shell, and a session with no pair.
-const ab: Split = { first: 'a', second: 'b', way: 'beside', share: 0.5, alone: false };
-const cd: Split = { first: 'c', second: 'd', way: 'below', share: 0.7, alone: false };
-const pairs = [ab, cd];
-const inA: Shown = { selectedId: 'a', splits: pairs };
-const inB: Shown = { selectedId: 'b', splits: pairs };
-const inE: Shown = { selectedId: 'e', splits: pairs };
+/** A split from the sessions of its sides, everything even: `[['a'], ['b', 'c']]`. */
+function laid(way: SplitWay, sides: Array<Array<string>>): Split {
+  return {
+    way,
+    alone: false,
+    sides: sides.map((ids) => ({
+      share: 1 / sides.length,
+      panes: ids.map((id) => ({ id, share: 1 / ids.length })),
+    })),
+  };
+}
+
+/** Which sessions a split's sides hold, without the shares. */
+function shape(split: Split | null): { way: SplitWay; sides: Array<Array<string>> } | null {
+  return split === null
+    ? null
+    : { way: split.way, sides: split.sides.map((side) => side.panes.map((pane) => pane.id)) };
+}
+
+/** Shares to four places, so that sums of parts can be compared. */
+function rounded(parts: ReadonlyArray<number>): Array<number> {
+  return parts.map((part) => Math.round(part * 10_000) / 10_000);
+}
+
+/** A split's shares to four places: the sides', then each side's panes'. */
+function shares(split: Split | null): { sides: Array<number>; panes: Array<Array<number>> } | null {
+  return split === null
+    ? null
+    : {
+        sides: rounded(split.sides.map((side) => side.share)),
+        panes: split.sides.map((side) => rounded(side.panes.map((pane) => pane.share))),
+      };
+}
+
+// Two projects, each an agent and a shell, and a session with no split.
+const ab = pairOf('a', 'b', 'beside');
+const cd = fromPair({ first: 'c', second: 'd', way: 'below', share: 0.7, alone: false });
+const both = [ab, cd];
+const inA: Shown = { selectedId: 'a', splits: both };
+const inB: Shown = { selectedId: 'b', splits: both };
+const inE: Shown = { selectedId: 'e', splits: both };
 const none: Shown = { selectedId: 'e', splits: [] };
+// An agent on the left, and three commands in a column on the right.
+const column = laid('beside', [['agent'], ['one', 'two', 'three']]);
+const inAgent: Shown = { selectedId: 'agent', splits: [column] };
+const inTwo: Shown = { selectedId: 'two', splits: [column] };
 
-describe('which pair a session is in', () => {
-  it('names the pane, or says the pair does not hold it', () => {
-    expect(paneOf(ab, 'a')).toBe('first');
-    expect(paneOf(ab, 'b')).toBe('second');
-    expect(paneOf(ab, 'c')).toBeNull();
-    expect(paneOf(null, 'a')).toBeNull();
+describe('which split a session is in', () => {
+  it('says where its pane is, or that the split does not hold it', () => {
+    expect(placeOf(ab, 'a')).toEqual({ side: 0, pane: 0 });
+    expect(placeOf(ab, 'b')).toEqual({ side: 1, pane: 0 });
+    expect(placeOf(column, 'three')).toEqual({ side: 1, pane: 2 });
+    expect(placeOf(ab, 'c')).toBeNull();
+    expect(placeOf(null, 'a')).toBeNull();
   });
 
-  it("finds a session's pair and the session it is paired with", () => {
-    expect(splitOf(pairs, 'd')).toBe(cd);
-    expect(splitOf(pairs, 'e')).toBeNull();
-    expect(partnerOf(pairs, 'c')).toBe('d');
-    expect(partnerOf(pairs, 'e')).toBeNull();
+  it('lists a split in pane order: side by side, and pane by pane', () => {
+    expect(sessionsOf(column)).toEqual(['agent', 'one', 'two', 'three']);
   });
 
-  it('shows the pair of the session you are in', () => {
+  it("finds a session's split and the sessions it is shown with", () => {
+    expect(splitOf(both, 'd')).toBe(cd);
+    expect(splitOf(both, 'e')).toBeNull();
+    expect(membersOf(both, 'd')).toEqual(['c', 'd']);
+    expect(membersOf(both, 'e')).toEqual(['e']);
+    expect(othersOf([column], 'two')).toEqual(['agent', 'one', 'three']);
+    expect(othersOf(both, 'e')).toEqual([]);
+  });
+
+  it('shows the split of the session you are in', () => {
     expect(shownSplit(inA)).toBe(ab);
     expect(shownSplit(inE)).toBeNull();
-    expect(otherSession(inA)).toBe('b');
-    expect(otherSession(inB)).toBe('a');
-    expect(otherSession(inE)).toBeNull();
+    expect(otherSessions(inA)).toEqual(['b']);
+    expect(otherSessions(inB)).toEqual(['a']);
+    expect(otherSessions(inE)).toEqual([]);
+  });
+
+  it('reads a pair of 0.8.1 as two sides of one pane each', () => {
+    expect(shape(cd)).toEqual({ way: 'below', sides: [['c'], ['d']] });
+    expect(shares(cd)).toEqual({ sides: [0.7, 0.3], panes: [[1], [1]] });
   });
 });
 
 describe('choosing a session', () => {
-  it('shows its pair with it, and leaves every pair as it is', () => {
+  it('shows its split with it, and leaves every split as it is', () => {
     const there = choose(inA, 'd');
-    expect(there).toEqual({ selectedId: 'd', splits: pairs });
+    expect(there).toEqual({ selectedId: 'd', splits: both });
     expect(shownSplit(there)).toBe(cd);
   });
 
-  it('shows a session with no pair alone, and the pair you left is still there', () => {
+  it('shows a session with no split alone, and the split you left is still there', () => {
     const alone = choose(inA, 'e');
     expect(shownSplit(alone)).toBeNull();
     expect(shownSplit(choose(alone, 'b'))).toBe(ab);
@@ -74,10 +131,10 @@ describe('choosing a session', () => {
 });
 
 describe('opening a session next to this one', () => {
-  it('makes a pair, and takes you there', () => {
+  it('makes a split of two, and takes you there', () => {
     expect(openNextTo(none, 'f', 'below')).toEqual({
       selectedId: 'f',
-      splits: [{ first: 'e', second: 'f', way: 'below', share: 0.5, alone: false }],
+      splits: [pairOf('e', 'f', 'below')],
     });
   });
 
@@ -86,101 +143,201 @@ describe('opening a session next to this one', () => {
     expect(openNextTo(inA, 'a', 'below')).toEqual(inA);
   });
 
-  it('takes the place of the session in the other pane, which goes on without a pair', () => {
-    const swapped = openNextTo(inA, 'e', 'beside');
-    expect(swapped.selectedId).toBe('e');
-    expect(splitOf(swapped.splits, 'a')).toEqual({ ...ab, second: 'e' });
-    expect(splitOf(swapped.splits, 'b')).toBeNull();
-    expect(splitOf(swapped.splits, 'c')).toBe(cd);
-    // From the second pane, it takes the first.
-    expect(splitOf(openNextTo(inB, 'e', 'beside').splits, 'b')).toEqual({ ...ab, first: 'e' });
+  it('adds a pane to your side, across the way the sides lie', () => {
+    const three = openNextTo(inB, 'e', 'below');
+    expect(three.selectedId).toBe('e');
+    expect(shape(shownSplit(three))).toEqual({ way: 'beside', sides: [['a'], ['b', 'e']] });
+    expect(shares(shownSplit(three))).toEqual({ sides: [0.5, 0.5], panes: [[1], [0.5, 0.5]] });
+    // And one more, under the one you are now in.
+    const four = openNextTo(three, 'f', 'below');
+    expect(shape(shownSplit(four))).toEqual({ way: 'beside', sides: [['a'], ['b', 'e', 'f']] });
+    expect(shares(shownSplit(four))?.panes[1]).toEqual([0.3333, 0.3333, 0.3333]);
+    // The other split is as it was.
+    expect(splitOf(four.splits, 'c')).toBe(cd);
   });
 
-  it('takes a session out of the pair it was in', () => {
-    const taken = openNextTo(inA, 'c', 'beside');
-    expect(taken.splits).toEqual([{ ...ab, second: 'c' }]);
+  it('puts the new pane right after yours, not at the end', () => {
+    const put = openNextTo(inTwo, 'new', 'below');
+    expect(shape(shownSplit(put))?.sides[1]).toEqual(['one', 'two', 'new', 'three']);
+  });
+
+  it('makes a new side after yours, along the way the sides lie', () => {
+    const three = openNextTo(inA, 'e', 'beside');
+    expect(shape(shownSplit(three))).toEqual({ way: 'beside', sides: [['a'], ['e'], ['b']] });
+    expect(shares(shownSplit(three))?.sides).toEqual([0.3333, 0.3333, 0.3333]);
+    // From inside a column it is a new column, not a pane in this one.
+    expect(shape(shownSplit(openNextTo(inTwo, 'new', 'beside')))).toEqual({
+      way: 'beside',
+      sides: [['agent'], ['one', 'two', 'three'], ['new']],
+    });
+  });
+
+  it('gives the new one an even part, and the others keep their proportions', () => {
+    const three = openNextTo({ selectedId: 'd', splits: [cd] }, 'e', 'below');
+    expect(shape(shownSplit(three))).toEqual({ way: 'below', sides: [['c'], ['d'], ['e']] });
+    expect(shares(shownSplit(three))?.sides).toEqual([0.4667, 0.2, 0.3333]);
+  });
+
+  it('takes a session out of the split it was in', () => {
+    const taken = openNextTo(inA, 'c', 'below');
+    expect(shape(shownSplit(taken))).toEqual({ way: 'beside', sides: [['a', 'c'], ['b']] });
+    // Two were shown together there: the one that is left is on its own.
     expect(splitOf(taken.splits, 'd')).toBeNull();
+    expect(taken.splits).toHaveLength(1);
   });
 
-  it('only turns the pair when the session is already beside you', () => {
-    expect(
-      openNextTo({ selectedId: 'a', splits: [{ ...ab, alone: true }, cd] }, 'b', 'below'),
-    ).toEqual({ selectedId: 'b', splits: [{ ...ab, way: 'below' }, cd] });
+  it('moves a session that is already in your split', () => {
+    // Of two, that turns them the other way, even again.
+    const turned = openNextTo({ selectedId: 'c', splits: [cd] }, 'd', 'beside');
+    expect(turned).toEqual({ selectedId: 'd', splits: [pairOf('c', 'd', 'beside')] });
+    // Of more, its pane goes next to yours.
+    const moved = openNextTo(inAgent, 'three', 'below');
+    expect(shape(shownSplit(moved))).toEqual({
+      way: 'beside',
+      sides: [
+        ['agent', 'three'],
+        ['one', 'two'],
+      ],
+    });
+  });
+
+  it('shows them all again if you were looking at one alone', () => {
+    const alone = toggleAlone(inA);
+    expect(shownSplit(openNextTo(alone, 'e', 'below'))?.alone).toBe(false);
   });
 
   it('just goes there when you are in no session', () => {
-    expect(openNextTo({ selectedId: null, splits: pairs }, 'a', 'beside')).toEqual(inA);
+    expect(openNextTo({ selectedId: null, splits: both }, 'a', 'beside')).toEqual(inA);
   });
 });
 
 describe('putting a session in the pane you are in', () => {
-  it('takes your place in the pair, and you go on without one', () => {
-    const put = putHere(inB, 'e');
+  it('takes your place in the split, and you go on without one', () => {
+    const put = putHere(inTwo, 'e');
     expect(put.selectedId).toBe('e');
-    expect(splitOf(put.splits, 'a')).toEqual({ ...ab, second: 'e' });
-    expect(splitOf(put.splits, 'b')).toBeNull();
+    expect(shape(shownSplit(put))).toEqual({
+      way: 'beside',
+      sides: [['agent'], ['one', 'e', 'three']],
+    });
+    expect(splitOf(put.splits, 'two')).toBeNull();
   });
 
-  it('is the same as going there with one pane, or for the session beside you', () => {
-    expect(putHere(inE, 'c')).toEqual({ selectedId: 'c', splits: pairs });
+  it('takes the session out of the split it came from', () => {
+    const put = putHere(inB, 'c');
+    expect(shape(shownSplit(put))).toEqual({ way: 'beside', sides: [['a'], ['c']] });
+    expect(put.splits).toHaveLength(1);
+  });
+
+  it('is the same as going there with one pane, or for a session of your split', () => {
+    expect(putHere(inE, 'c')).toEqual({ selectedId: 'c', splits: both });
     expect(putHere(inA, 'b')).toEqual(inB);
   });
 });
 
-describe('alone, turned, resized, unpaired', () => {
-  it('shows one pane or both, and keeps the pair', () => {
+describe('alone, resized, taken out', () => {
+  it('shows one pane or all, and keeps the split', () => {
     const alone = toggleAlone(inA);
     expect(shownSplit(alone)).toEqual({ ...ab, alone: true });
     expect(toggleAlone(alone)).toEqual(inA);
     expect(toggleAlone(inE)).toEqual(inE);
   });
 
-  it('turns the pair on screen, with the line even again, and no other', () => {
-    const stacked = turned({ selectedId: 'c', splits: pairs });
-    expect(stacked.splits).toEqual([ab, { ...cd, way: 'beside', share: 0.5 }]);
+  it('gives the sides of the split on screen new shares, and no other split', () => {
+    const moved = withShares(inA, null, [0.3, 0.7]);
+    expect(shares(shownSplit(moved))?.sides).toEqual([0.3, 0.7]);
+    expect(splitOf(moved.splits, 'c')).toBe(cd);
+    expect(withShares(inE, null, [0.3, 0.7])).toEqual(inE);
   });
 
-  it('moves the line of the pair on screen', () => {
-    expect(withShare(inA, 0.3).splits).toEqual([{ ...ab, share: 0.3 }, cd]);
-    expect(withShare(inE, 0.3)).toEqual(inE);
+  it('gives the panes of one side new shares', () => {
+    const moved = withShares(inTwo, 1, [0.5, 0.25, 0.25]);
+    expect(shares(shownSplit(moved))).toEqual({
+      sides: [0.5, 0.5],
+      panes: [[1], [0.5, 0.25, 0.25]],
+    });
   });
 
-  it('ends a pair, and leaves you where you are', () => {
-    expect(unpaired(inA, 'b')).toEqual({ selectedId: 'a', splits: [cd] });
-    expect(unpaired(inA, 'e')).toEqual(inA);
+  it('changes nothing when there are not as many shares as things', () => {
+    expect(withShares(inTwo, 1, [0.5, 0.5]).splits).toEqual([column]);
+    expect(withShares(inTwo, null, [1]).splits).toEqual([column]);
   });
 
-  it('moves you to a pane of the pair on screen', () => {
-    expect(goToPane(inA, 'second')).toEqual(inB);
-    expect(goToPane(inB, 'second')).toEqual(inB);
-    expect(goToPane(inE, 'second')).toEqual(inE);
+  it('takes one session out, and leaves the others together and you where you are', () => {
+    const out = takenOut(inTwo, 'one');
+    expect(out.selectedId).toBe('two');
+    expect(shape(shownSplit(out))).toEqual({ way: 'beside', sides: [['agent'], ['two', 'three']] });
+    expect(shares(shownSplit(out))?.panes[1]).toEqual([0.5, 0.5]);
+    expect(takenOut(inA, 'e')).toEqual(inA);
   });
 
-  it('calls a pane by where it is', () => {
-    expect(paneName('beside', 'first')).toBe('left');
-    expect(paneName('beside', 'second')).toBe('right');
-    expect(paneName('below', 'first')).toBe('top');
-    expect(paneName('below', 'second')).toBe('bottom');
+  it('ends a split that is down to one session', () => {
+    expect(takenOut(inA, 'b')).toEqual({ selectedId: 'a', splits: [cd] });
+  });
+
+  it('turns what is left of one side into the sides, lying as they lay', () => {
+    const out = takenOut(inTwo, 'agent');
+    expect(shape(shownSplit(out))).toEqual({ way: 'below', sides: [['one'], ['two'], ['three']] });
+    expect(shares(shownSplit(out))).toEqual({
+      sides: [0.3333, 0.3333, 0.3333],
+      panes: [[1], [1], [1]],
+    });
+  });
+});
+
+describe('moving between panes', () => {
+  it('goes to the side that lies that way, and stops at the edge', () => {
+    expect(goToward(inA, 'right')).toEqual(inB);
+    expect(goToward(inB, 'right')).toEqual(inB);
+    expect(goToward(inB, 'left')).toEqual(inA);
+    expect(goToward(inE, 'right')).toEqual(inE);
+  });
+
+  it('moves along a split whose panes lie in one line with either pair of arrows', () => {
+    expect(goToward(inA, 'down')).toEqual(inB);
+    expect(goToward(inB, 'up')).toEqual(inA);
+    const inC: Shown = { selectedId: 'c', splits: both };
+    expect(goToward(inC, 'right').selectedId).toBe('d');
+    expect(goToward(inC, 'down').selectedId).toBe('d');
+  });
+
+  it('moves up and down a column, and not out of it', () => {
+    expect(goToward(inTwo, 'up').selectedId).toBe('one');
+    expect(goToward(inTwo, 'down').selectedId).toBe('three');
+    expect(goToward({ selectedId: 'three', splits: [column] }, 'down').selectedId).toBe('three');
+    expect(goToward(inAgent, 'down').selectedId).toBe('agent');
+    expect(goToward(inTwo, 'right').selectedId).toBe('two');
+    expect(goToward(inTwo, 'left').selectedId).toBe('agent');
+  });
+
+  it('lands in the pane level with yours, or the one you were last in there', () => {
+    expect(goToward(inAgent, 'right').selectedId).toBe('two');
+    expect(goToward(inAgent, 'right', { one: 5, three: 9 }).selectedId).toBe('three');
+  });
+
+  it('says which session the next pane has, round to the first', () => {
+    expect(nextSession(inAgent)).toBe('one');
+    expect(nextSession({ selectedId: 'three', splits: [column] })).toBe('agent');
+    expect(nextSession(inE)).toBeNull();
   });
 });
 
 describe('how a section of the sidebar lists its sessions', () => {
-  it('lists a pair as one unit, where its first session comes, in pane order', () => {
-    expect(listedUnits(['x', 'b', 'y', 'a', 'e'], pairs)).toEqual([
+  it('lists a split as one unit, where its first session comes, in pane order', () => {
+    expect(listedUnits(['x', 'b', 'y', 'a', 'e'], both)).toEqual([['x'], ['a', 'b'], ['y'], ['e']]);
+    expect(listedUnits(['three', 'x', 'agent', 'two', 'one'], [column])).toEqual([
+      ['agent', 'one', 'two', 'three'],
       ['x'],
-      ['a', 'b'],
-      ['y'],
-      ['e'],
     ]);
   });
 
-  it('leaves a session whose pair is in another section on its own', () => {
-    expect(listedUnits(['a', 'c', 'e'], pairs)).toEqual([['a'], ['c'], ['e']]);
+  it('leaves a session whose split is not all in this section on its own', () => {
+    expect(listedUnits(['a', 'c', 'e'], both)).toEqual([['a'], ['c'], ['e']]);
+    expect(listedUnits(['agent', 'one', 'two'], [column])).toEqual([['agent'], ['one'], ['two']]);
     expect(listedUnits(['a', 'b'], [])).toEqual([['a'], ['b']]);
   });
 });
 
-describe('a pair lives in one section', () => {
+describe('a split lives in one section', () => {
   const sections = new Map<string, string | null>([
     ['a', 'x'],
     ['b', 'x'],
@@ -188,105 +345,183 @@ describe('a pair lives in one section', () => {
     ['d', null],
   ]);
 
-  it('keeps pairs whose sessions are in the same group, or both in none', () => {
-    expect(inOneSection(pairs, (id) => sections.get(id))).toBe(pairs);
+  it('keeps splits whose sessions are in the same group, or all in none', () => {
+    expect(inOneSection(both, (id) => sections.get(id))).toBe(both);
   });
 
-  it('ends a pair whose sessions have come apart, or lost one', () => {
-    expect(inOneSection(pairs, (id) => (id === 'b' ? null : sections.get(id)))).toEqual([cd]);
-    expect(inOneSection(pairs, (id) => (id === 'd' ? undefined : sections.get(id)))).toEqual([ab]);
+  it('ends a split whose sessions have come apart, or lost one', () => {
+    expect(inOneSection(both, (id) => (id === 'b' ? null : sections.get(id)))).toEqual([cd]);
+    expect(inOneSection(both, (id) => (id === 'd' ? undefined : sections.get(id)))).toEqual([ab]);
+    expect(inOneSection([column], (id) => (id === 'three' ? 'x' : null))).toEqual([]);
   });
 });
 
 describe('sessions ending', () => {
-  it('changes nothing while every paired session is there', () => {
+  it('changes nothing while every session of a split is there', () => {
     expect(withoutEnded(inA, new Set(['a', 'b', 'c', 'd']))).toEqual(inA);
-    expect(withoutEnded(inA, new Set(['a', 'b', 'c', 'd'])).splits).toBe(pairs);
+    expect(withoutEnded(inA, new Set(['a', 'b', 'c', 'd'])).splits).toBe(both);
   });
 
-  it('ends the pair that lost a session, and no other', () => {
+  it('ends a split of two that lost a session, and no other', () => {
     expect(withoutEnded(inA, new Set(['a', 'c', 'd']))).toEqual({ selectedId: 'a', splits: [cd] });
   });
 
-  it('leaves you in the session yours was paired with', () => {
-    expect(withoutEnded(inA, new Set(['b', 'c', 'd']))).toEqual({ selectedId: 'b', splits: [cd] });
+  it('leaves the others of a bigger split together', () => {
+    const left = withoutEnded(inAgent, new Set(['agent', 'one', 'three']));
+    expect(left.selectedId).toBe('agent');
+    expect(shape(shownSplit(left))).toEqual({
+      way: 'beside',
+      sides: [['agent'], ['one', 'three']],
+    });
   });
 
-  it('leaves it to the caller when yours had no pair, or its pair ended too', () => {
+  it('leaves you in the pane before the one that ended, or the one after', () => {
+    expect(withoutEnded(inTwo, new Set(['agent', 'one', 'three'])).selectedId).toBe('one');
+    expect(withoutEnded(inA, new Set(['b', 'c', 'd']))).toEqual({ selectedId: 'b', splits: [cd] });
+    expect(withoutEnded(inTwo, new Set(['three'])).selectedId).toBe('three');
+  });
+
+  it('leaves it to the caller when yours had no split, or its split ended too', () => {
     expect(withoutEnded(inE, new Set(['a', 'b', 'c', 'd']))).toEqual({
       selectedId: null,
-      splits: pairs,
+      splits: both,
     });
     expect(withoutEnded(inA, new Set(['c', 'd']))).toEqual({ selectedId: null, splits: [cd] });
   });
 });
 
-describe('pairs read back after a restart', () => {
-  it('keeps those whose sessions both came back', () => {
-    expect(restoredSplits(pairs, new Set(['a', 'b', 'c']))).toEqual([ab]);
+describe('splits read back after a restart', () => {
+  it('keeps the sessions that came back, where there are two or more', () => {
+    expect(restoredSplits(both, new Set(['a', 'b', 'c']))).toEqual([ab]);
+    const [kept] = restoredSplits([column], new Set(['agent', 'two', 'three']));
+    expect(shape(kept ?? null)).toEqual({ way: 'beside', sides: [['agent'], ['two', 'three']] });
   });
 
-  it('drops a pair of one session, and a second pair for a session that has one', () => {
+  it('leaves a session in the first split that names it, and in one pane of it', () => {
+    const twice = laid('beside', [['a'], ['a', 'b']]);
+    const again = laid('below', [['b'], ['c'], ['d']]);
     expect(
-      restoredSplits(
-        [{ ...ab, second: 'a' }, ab, { ...cd, first: 'b' }],
-        new Set(['a', 'b', 'c', 'd']),
-      ),
-    ).toEqual([ab]);
+      restoredSplits([twice, again], new Set(['a', 'b', 'c', 'd'])).map((split) => shape(split)),
+    ).toEqual([
+      { way: 'beside', sides: [['a'], ['b']] },
+      { way: 'below', sides: [['c'], ['d']] },
+    ]);
   });
 
-  it('keeps the share inside its range', () => {
-    expect(restoredSplits([{ ...ab, share: 7 }], new Set(['a', 'b']))[0]?.share).toBe(1);
+  it('keeps shares inside their range, and makes them add up', () => {
+    const wild: Split = {
+      way: 'beside',
+      alone: false,
+      sides: [
+        { share: 7, panes: [{ id: 'a', share: 1 }] },
+        { share: 1, panes: [{ id: 'b', share: 1 }] },
+      ],
+    };
+    expect(shares(restoredSplits([wild], new Set(['a', 'b']))[0] ?? null)?.sides).toEqual([
+      0.5, 0.5,
+    ]);
   });
 });
 
-describe('room for two panes', () => {
+describe('room for panes', () => {
   const cell = { width: 7.8, height: 21 };
+  const wide = paneFloor('beside', cell);
+  const tall = paneFloor('below', cell);
 
   it('needs 80 columns across, as the designs say: 624 points, the space around them and the scrollbar', () => {
-    expect(paneFloor('beside', cell)).toBe(624 + 48 + 14);
+    expect(wide).toBe(624 + 48 + 14);
   });
 
-  it('needs 10 rows and the pane bar down', () => {
-    expect(paneFloor('below', cell)).toBe(210 + 36 + 53);
+  it('needs 5 rows and the pane bar down', () => {
+    expect(tall).toBe(105 + 36 + 53);
+    expect(paneLeast('below', cell)).toBe(tall);
   });
 
-  it('folds when both cannot have that much', () => {
-    expect(folds(1345, 672)).toBe(false);
-    expect(folds(1344, 672)).toBe(true);
-  });
-
-  it('lets the line leave a pane 50 columns across', () => {
+  it('lets a line leave a pane 50 columns across', () => {
     expect(paneLeast('beside', cell)).toBe(390 + 48 + 14);
   });
 
-  it('leaves a stacked pane the same 10 rows as before', () => {
-    expect(paneLeast('below', cell)).toBe(paneFloor('below', cell));
+  it('folds two side by side when both cannot have their 80 columns', () => {
+    expect(folds(ab, { width: 2 * wide + 1, height: 900 }, cell)).toBe(false);
+    expect(folds(ab, { width: 2 * wide, height: 900 }, cell)).toBe(true);
   });
 
-  it('gives one pane two thirds, in the narrowest room that shows two', () => {
-    const room = 2 * paneFloor('beside', cell) + 1;
+  it('folds a column when its panes cannot each have their rows', () => {
+    const room = { width: 2 * wide + 1, height: 3 * tall + 2 };
+    expect(folds(column, room, cell)).toBe(false);
+    expect(folds(column, { ...room, height: room.height - 1 }, cell)).toBe(true);
+    expect(folds(column, { ...room, width: room.width - 1 }, cell)).toBe(true);
+  });
+
+  it('asks nothing across of a side with one pane', () => {
+    // Two stacked: only their rows count, however narrow the window.
+    expect(folds(cd, { width: 300, height: 2 * tall + 1 }, cell)).toBe(false);
+    expect(folds(cd, { width: 300, height: 2 * tall }, cell)).toBe(true);
+  });
+
+  it('needs 80 columns for each pane of a row', () => {
+    const row = laid('below', [['agent'], ['one', 'two']]);
+    expect(folds(row, { width: 2 * wide + 1, height: 900 }, cell)).toBe(false);
+    expect(folds(row, { width: 2 * wide, height: 900 }, cell)).toBe(true);
+  });
+
+  it('opens a pane next to this one only while they all still fit', () => {
+    const room = { width: 2 * wide + 1, height: 4 * tall + 3 };
+    // A fourth pane in the column fits. A fifth would not, and neither would a third column.
+    expect(hasRoomNextTo(inTwo, '', 'below', room, cell)).toBe(true);
+    const four = openNextTo(inTwo, 'four', 'below');
+    expect(hasRoomNextTo(four, '', 'below', room, cell)).toBe(false);
+    expect(hasRoomNextTo(inTwo, '', 'beside', room, cell)).toBe(false);
+  });
+
+  it('always makes the first split, and adds to one that is folded already', () => {
+    const small = { width: 800, height: 400 };
+    expect(hasRoomNextTo(none, '', 'beside', small, cell)).toBe(true);
+    expect(folds(column, small, cell)).toBe(true);
+    expect(hasRoomNextTo(inTwo, '', 'below', small, cell)).toBe(true);
+  });
+
+  it('moves shares only as far as leaves each its least', () => {
+    expect(fitShares([0.5, 0.5], 2001, 500)).toEqual([0.5, 0.5]);
+    expect(fitShares([0.1, 0.9], 2001, 500)).toEqual([0.25, 0.75]);
+    expect(fitShares([0.9, 0.1], 2001, 500)).toEqual([0.75, 0.25]);
+    // Of three, the one that is short is made up from the other two, as they shared before.
+    expect(rounded(fitShares([0.05, 0.57, 0.38], 1002, 200))).toEqual([0.2, 0.48, 0.32]);
+  });
+
+  it('is even when the room has not got the least for all', () => {
+    expect(fitShares([0.9, 0.1], 900, 500)).toEqual([0.5, 0.5]);
+    expect(fitShares([0, 0, 0], 3000, 100)).toEqual(evenShares(3));
+  });
+
+  it('gives one of two panes two thirds, in the narrowest room that shows two', () => {
+    const room = 2 * wide + 1;
     const least = paneLeast('beside', cell);
-    expect(folds(room, paneFloor('beside', cell))).toBe(false);
-    expect(fitShare(1, room, least)).toBeGreaterThanOrEqual(2 / 3);
-    expect(fitShare(0, room, least)).toBeLessThanOrEqual(1 / 3);
+    const [first = 0, second = 0] = fitShares([1, 0], room, least);
+    expect(first).toBeGreaterThanOrEqual(2 / 3);
     // And the pane that gave way keeps its 50 columns.
-    expect((1 - fitShare(1, room, least)) * (room - 1)).toBeCloseTo(least);
+    expect(second * (room - 1)).toBeCloseTo(least);
   });
 
-  it('moves the line only as far as leaves both panes their least', () => {
-    expect(fitShare(0.5, 2001, 500)).toBe(0.5);
-    expect(fitShare(0.1, 2001, 500)).toBe(0.25);
-    expect(fitShare(0.9, 2001, 500)).toBe(0.75);
+  it('says where a line is', () => {
+    expect(lineAt([0.5, 0.5], 0, 1001)).toBe(500);
+    expect(lineAt([0.25, 0.25, 0.5], 1, 1002)).toBe(501);
   });
 
-  it('is even when the room has not got the least for both', () => {
-    expect(fitShare(0.9, 900, 500)).toBe(0.5);
+  it('moves a line between its two neighbours, and leaves the rest alone', () => {
+    expect(rounded(movedLine([0.25, 0.25, 0.5], 0, 100, 1002, 50))).toEqual([0.1, 0.4, 0.5]);
+    expect(rounded(movedLine([0.25, 0.25, 0.5], 1, 601, 1002, 50))).toEqual([0.25, 0.35, 0.4]);
   });
 
-  it('turns a place in the room into a share', () => {
-    expect(shareAt(500, 1001)).toBe(0.5);
-    expect(shareAt(-20, 1001)).toBe(0);
-    expect(shareAt(5000, 1001)).toBe(1);
+  it('stops a line where a neighbour is down to its least', () => {
+    expect(rounded(movedLine([0.5, 0.5], 0, 5000, 1001, 200))).toEqual([0.8, 0.2]);
+    expect(rounded(movedLine([0.5, 0.5], 0, -20, 1001, 200))).toEqual([0.2, 0.8]);
+    expect(rounded(movedLine([0.25, 0.25, 0.5], 0, 900, 1002, 50))).toEqual([0.45, 0.05, 0.5]);
+  });
+
+  it('gives all but the last a size in whole points', () => {
+    expect(wholeSizes([0.5, 0.5], 1440)).toEqual([720]);
+    expect(wholeSizes([1 / 3, 1 / 3, 1 / 3], 1002)).toEqual([333, 333]);
+    expect(wholeSizes([1], 900)).toEqual([]);
   });
 });

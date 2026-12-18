@@ -26,7 +26,7 @@ export function untouchedNow(state: Known): Array<Untouched> {
   );
 }
 
-/** How many sessions are untouched. A pair is two. */
+/** How many sessions are untouched. A split counts each of its sessions. */
 export function untouchedCount(state: Known): number {
   return untouchedNow(state).reduce((count, { ids }) => count + ids.length, 0);
 }

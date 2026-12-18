@@ -14,7 +14,7 @@ import {
 } from './focus.ts';
 import { LINK_MAX } from './links.ts';
 import { SIDEBAR } from './sidebar.ts';
-import { SPLITS_MAX } from './split.ts';
+import { fromPair, PANES_MAX, SPLITS_MAX } from './split.ts';
 import { UNTOUCHED_AFTER } from './untouched.ts';
 
 export const sessionInfoSchema = z.object({
@@ -208,12 +208,12 @@ export const appCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('toolkit') }),
   /** Open or close the skills and servers of every agent in the folder on screen */
   z.object({ type: z.literal('landscape') }),
-  /** Start a session in a second pane: to the right of this one, or under it */
+  /** Start a session in a new pane: to the right of this one, or under it */
   z.object({ type: z.literal('split'), way: z.enum(['beside', 'below']) }),
-  /** End the split and keep the session you are in */
+  /** Show only the pane you are in, or all of the split again */
   z.object({ type: z.literal('show-alone') }),
-  /** Move to one pane of the split: the left or top one, or the right or bottom one */
-  z.object({ type: z.literal('go-to-pane'), side: z.enum(['first', 'second']) }),
+  /** Move to the pane of the split that lies that way */
+  z.object({ type: z.literal('go-to-pane'), to: z.enum(['left', 'right', 'up', 'down']) }),
   /** Go to one session, as clicking its notification does */
   z.object({ type: z.literal('show-session'), id: z.string() }),
   z.object({ type: z.literal('select-session'), index: z.number().int() }),
@@ -231,25 +231,47 @@ export const sessionScreenSchema = z.object({
 });
 export const sessionScreensSchema = z.array(sessionScreenSchema);
 
-/** Two sessions that are shown together: which two, which way round, and where the line between them is. */
-export const splitSchema = z.object({
-  /** The session in the left pane, or the top one */
-  first: z.string(),
-  second: z.string(),
-  way: z.enum(['beside', 'below']),
-  /** How much of the room the first pane has */
-  share: z.number().min(0).max(1),
+const splitWaySchema = z.enum(['beside', 'below']);
+const shareSchema = z.number().min(0).max(1);
+/** Sessions that are shown together: the sides, which way they lie, and each side's panes. */
+const splitNowSchema = z.object({
+  way: splitWaySchema,
+  sides: z
+    .array(
+      z.object({
+        /** How much of the split's room the side has */
+        share: shareSchema,
+        panes: z
+          .array(z.object({ id: z.string(), share: shareSchema }))
+          .min(1)
+          .max(PANES_MAX),
+      }),
+    )
+    .min(1)
+    .max(PANES_MAX),
   /** True while only the pane you are in is shown */
   alone: z.boolean(),
 });
-/** Every pair there is. A session is in one at most. */
+/** A split as 0.8.1 and before kept it: two sessions and one line. */
+const oldPairSchema = z.object({
+  /** The session in the left pane, or the top one */
+  first: z.string(),
+  second: z.string(),
+  way: splitWaySchema,
+  /** How much of the room the first pane has */
+  share: shareSchema,
+  alone: z.boolean(),
+});
+/** A split, as it is kept now or as it was kept before, read as it is now. */
+export const splitSchema = z.union([splitNowSchema, oldPairSchema.transform(fromPair)]);
+/** Every split there is. A session is in one at most. */
 export const splitsSchema = z.array(splitSchema).max(SPLITS_MAX);
 
 /** What was kept, besides the sessions themselves, to put the window back as it was. */
 export const restoredSessionsSchema = z.object({
   /** The session that was on screen, or null */
   selectedId: z.string().nullable(),
-  /** The pairs of sessions that were shown together */
+  /** The splits there were: the sessions that were shown together */
   splits: splitsSchema,
   screens: z.array(
     sessionScreenSchema.extend({

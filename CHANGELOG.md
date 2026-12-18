@@ -2,6 +2,17 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.9.0
+
+- **A split can hold more than two sessions.** Command D and Shift Command D now work in every pane, so a pane of a split can be split again: an agent in the left half and four commands in a column on the right, or an agent on top and a row of commands under it. A new pane goes right after the one you are in and gets an even part of the room.
+- **Everything a pair did, the whole split does.** Going to any of its sessions shows all of them, laid out as you left them. They live in one group, their rows are listed together in one box in the sidebar, moving one moves them all, and for "untouched" they count as one. The pairs you have are kept.
+- **Every pane bar has Split right and Split down**, and in a split also Show alone. The button that turned a split of two the other way is gone: Open beside or Open below, in the other row's menu, does that now, and in a bigger split it moves that session's pane next to yours.
+- **Option Command and an arrow goes to the pane that lies that way**, in all four directions. Between the sides of a split you land in the pane you were last in there.
+- **Every line between panes can be dragged.** It moves only the two panes it lies between, and a double-click makes all on its line even. A stacked pane can now go down to 5 rows, where it stopped at 10.
+- **A pane is added only where all still fit.** Where the panes on screen would have to fold to make room, longo. says there is no room and changes nothing. In a window that has become too small, a split still folds to one pane at a time, and the switch in the pane bar now goes round all of them.
+- **Option Return in Jump opens a new pane.** It put the chosen session in the other pane, in place of the one there. Now it opens beside the pane you are in, and with Shift under it. To put a session in a pane in place of another, click that pane's name, as before.
+- **Unpair is now "Take out of the split".** It takes that one session out and leaves the others together. Closing a session does the same.
+
 ## 0.8.1
 
 - **One pane of a split can take two thirds of the window, or more.** The line between two panes stopped when either was down to 80 columns, which on most windows is close to the middle. It now goes on until the smaller pane has 50 columns, so an agent can have the room and the shell beside it a narrow strip. When a split shows two panes and when it folds to one is unchanged.

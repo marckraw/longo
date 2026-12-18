@@ -6,7 +6,7 @@ import { jumpList } from '@shared/jump.ts';
 import type { JumpRow, JumpSession, Marked } from '@shared/jump.ts';
 import { sessionDetail, sessionName, shortFolder } from '@shared/session-labels.ts';
 import { initialStatus } from '@shared/session-state.ts';
-import { otherSession, paneName, paneOf, shownSplit } from '@shared/split.ts';
+import { otherSessions, shownSplit } from '@shared/split.ts';
 import type { SessionId } from '@shared/types.ts';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { jumpTo, startNamedSession } from '@/lib/actions.ts';
@@ -88,7 +88,6 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
   const seenAt = useAppStore((state) => state.seenAt);
   const selectedId = useAppStore((state) => state.selectedId);
   const split = useAppStore(shownSplit);
-  const besideId = useAppStore((state) => otherSession(state));
   const now = useAppStore((state) => state.now);
   const home = useAppStore((state) => state.home);
 
@@ -96,6 +95,8 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
   const [chosen, setChosen] = useState(0);
 
   const splits = useAppStore((state) => state.splits);
+  // The sessions in the other panes of the split on screen.
+  const onScreen = otherSessions({ selectedId, splits });
   const ordered = orderedSessions(sessions, groups, splits);
   const byId = new Map(ordered.map((session) => [session.id, session]));
   const statusOf = (id: SessionId) => statuses[id] ?? initialStatus(0);
@@ -120,17 +121,10 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
   const count = rows.length === 0 ? 1 : rows.length;
   const at = Math.min(chosen, count - 1);
 
-  // Return goes to the session, and its pair comes with it. Opened from a
-  // pane's name, Return puts it in that pane instead. Option Return puts it in
-  // the other pane, or with one pane makes the second.
-  const mine = paneOf(split, selectedId);
-  const here = split !== null && mine !== null ? paneName(split.way, mine) : null;
-  const there =
-    split !== null && mine !== null
-      ? paneName(split.way, mine === 'first' ? 'second' : 'first')
-      : null;
-
-  const replaces = intoPane && here !== null;
+  // Return goes to the session, and its split comes with it. Opened from a
+  // pane's name in a split, Return puts it in that pane instead. Option Return
+  // opens it in a new pane beside the one you are in, and with Shift under it.
+  const replaces = intoPane && split !== null;
 
   const take = (row: JumpRow | undefined, how: JumpHow): void => {
     if (row) {
@@ -148,8 +142,8 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
       setChosen((at + (event.key === 'ArrowDown' ? 1 : count - 1)) % count);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      // Option: next to the pane you are in. With Shift as well, under it.
-      const nextTo = split?.way ?? (event.shiftKey ? 'below' : 'beside');
+      // Option: in a new pane beside the one you are in. With Shift as well, under it.
+      const nextTo = event.shiftKey ? 'below' : 'beside';
       take(rows[at], event.altKey ? nextTo : replaces ? 'here' : 'go');
     }
   };
@@ -283,12 +277,12 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
                         <span className="shrink-0 text-xs font-medium text-ink-faint">
                           You are here
                         </span>
-                      ) : row.id === besideId && there !== null ? (
+                      ) : onScreen.includes(row.id) ? (
                         <span
                           className="shrink-0 text-xs font-medium text-ink-faint"
                           data-jump-beside
                         >
-                          In the {there} pane
+                          On screen
                         </span>
                       ) : (
                         row.group && (
@@ -313,17 +307,12 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
           {rows.length > 0 && <Hint>↑↓ to move</Hint>}
           {rows.length === 0 ? (
             <Hint>↵ to start it</Hint>
-          ) : here === null || there === null ? (
+          ) : (
+            // Where the choice lands, so replacing a pane is never a guess.
             <>
-              <Hint>↵ to jump</Hint>
+              <Hint>{replaces ? '↵ to show in this pane' : '↵ to jump'}</Hint>
               <Hint>⌥↵ beside</Hint>
               <Hint>⇧⌥↵ below</Hint>
-            </>
-          ) : (
-            // Which pane the choice lands in, so replacing a pane is never a guess.
-            <>
-              <Hint>{replaces ? `↵ to show in the ${here} pane` : '↵ to jump'}</Hint>
-              <Hint>⌥↵ in the {there} pane</Hint>
             </>
           )}
           <Hint>esc to close</Hint>

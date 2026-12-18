@@ -7,23 +7,23 @@ import {
   PanelLeft,
   Rows2,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { rowMark } from '@shared/agents.ts';
 import { canOpenLink, shortAddress } from '@shared/links.ts';
 import type { Browser } from '@shared/links.ts';
 import { sessionName, shortFolder } from '@shared/session-labels.ts';
 import { initialStatus } from '@shared/session-state.ts';
 import {
-  fitShare,
+  across,
+  fitShares,
   folds,
-  paneFloor,
+  nextSession,
   paneLeast,
-  paneName,
-  paneOf,
+  sessionsOf,
   shownSplit,
-  SPLIT_LINE,
+  wholeSizes,
 } from '@shared/split.ts';
-import type { PaneSide, SplitWay } from '@shared/split.ts';
+import type { SplitSide, SplitWay } from '@shared/split.ts';
 import type { SessionId } from '@shared/types.ts';
 import {
   ContextMenu,
@@ -57,12 +57,17 @@ import { ToolkitPanel } from './ToolkitPanel.tsx';
 /** What a pane knows about itself: whose it is, and where it sits in the split, if there is one. */
 interface PaneProps {
   sessionId: SessionId;
-  side: PaneSide;
+  /** Its number among its split's panes, from 0, in pane order */
+  index: number;
   /** True for the pane you are in */
   active: boolean;
-  /** Which way the split lies, or null with one pane */
+  /** Which way the split's sides lie, or null with one pane */
   way: SplitWay | null;
-  /** True when this pane has a pair but is the only one shown: you asked for that, or there is no room */
+  /** How many panes its split has. One with no split. */
+  count: number;
+  /** True when its top edge is the window's */
+  atTop: boolean;
+  /** True when this pane has a split but is the only one shown: you asked for that, or there is no room */
   single: boolean;
   /** True when it is the only one shown because you asked */
   alone: boolean;
@@ -73,61 +78,44 @@ const barButton =
 
 /** The right end of the pane bar: the only place a split adds anything to the window. */
 function SplitButtons({
-  side,
+  index,
   way,
+  count,
   single,
   alone,
-}: Pick<PaneProps, 'side' | 'way' | 'single' | 'alone'>) {
-  const turnSplit = useAppStore((state) => state.turnSplit);
+}: Pick<PaneProps, 'index' | 'way' | 'count' | 'single' | 'alone'>) {
   const toggleAlone = useAppStore((state) => state.toggleAlone);
-  const goToPane = useAppStore((state) => state.goToPane);
+  const select = useAppStore((state) => state.select);
 
-  if (way === null) {
-    return (
-      <>
-        <button
-          type="button"
-          aria-label="Split right"
-          title="Split right (⌘D)"
-          data-split-button="beside"
-          onClick={() => void splitNew('beside')}
-          className={barButton}
-        >
-          <Columns2 className="size-4" />
-        </button>
-        <button
-          type="button"
-          aria-label="Split down"
-          title="Split down (⇧⌘D)"
-          data-split-button="below"
-          onClick={() => void splitNew('below')}
-          className={barButton}
-        >
-          <Rows2 className="size-4" />
-        </button>
-      </>
-    );
-  }
-  const other = side === 'first' ? 'second' : 'first';
   return (
     <>
       {single && (
-        // Two panes, one shown: which one this is, and the way to the other.
+        // Several panes, one shown: which one this is, and the way to the next.
         <button
           type="button"
-          aria-label={`Show the ${paneName(way, other)} pane`}
-          title={`Show the ${paneName(way, other)} pane`}
+          aria-label="Show the next pane"
+          title={`Show the next pane (this is ${index + 1} of ${count})`}
           data-pane-switch
-          onClick={() => goToPane(other)}
-          className={cn(barButton, 'flex items-center gap-0.75', way === 'below' && 'flex-col')}
+          onClick={() => {
+            const next = nextSession(useAppStore.getState());
+            if (next !== null) {
+              select(next);
+              focusTerminal(next);
+            }
+          }}
+          className={cn(
+            barButton,
+            'flex items-center gap-0.75',
+            count === 2 && way === 'below' && 'flex-col',
+          )}
         >
-          {(['first', 'second'] as const).map((each) => (
+          {Array.from({ length: count }, (_, each) => (
             <span
               key={each}
               className={cn(
                 'rounded-xs',
-                way === 'beside' ? 'h-3.5 w-2.75' : 'h-1.5 w-3.5',
-                each === side ? 'bg-ink-muted' : 'border border-ink-faint',
+                count > 2 ? 'h-3.5 w-1.5' : way === 'below' ? 'h-1.5 w-3.5' : 'h-3.5 w-2.75',
+                each === index ? 'bg-ink-muted' : 'border border-ink-faint',
               )}
             />
           ))}
@@ -135,20 +123,30 @@ function SplitButtons({
       )}
       <button
         type="button"
-        aria-label={way === 'beside' ? 'Stack the panes' : 'Put the panes side by side'}
-        title={way === 'beside' ? 'Stack the panes' : 'Put the panes side by side'}
-        data-turn-split
-        onClick={turnSplit}
+        aria-label="Split right"
+        title="Split right (⌘D)"
+        data-split-button="beside"
+        onClick={() => void splitNew('beside')}
         className={barButton}
       >
-        {way === 'beside' ? <Rows2 className="size-4" /> : <Columns2 className="size-4" />}
+        <Columns2 className="size-4" />
       </button>
-      {/* Folded for want of room, there is nothing to show alone and no room to show both. */}
-      {(!single || alone) && (
+      <button
+        type="button"
+        aria-label="Split down"
+        title="Split down (⇧⌘D)"
+        data-split-button="below"
+        onClick={() => void splitNew('below')}
+        className={barButton}
+      >
+        <Rows2 className="size-4" />
+      </button>
+      {/* Folded for want of room, there is nothing to show alone and no room to show them all. */}
+      {way !== null && (!single || alone) && (
         <button
           type="button"
-          aria-label={alone ? 'Show both' : 'Show alone'}
-          title={alone ? 'Show both (⇧⌘↩)' : 'Show alone (⇧⌘↩)'}
+          aria-label={alone ? 'Show all' : 'Show alone'}
+          title={alone ? 'Show all (⇧⌘↩)' : 'Show alone (⇧⌘↩)'}
           data-show-alone
           onClick={toggleAlone}
           className={barButton}
@@ -161,7 +159,7 @@ function SplitButtons({
 }
 
 /** The strip above a terminal: which session this is, its current folder, and the split's buttons. */
-function PaneBar({ sessionId, side, active, way, single, alone }: PaneProps) {
+function PaneBar({ sessionId, index, active, way, count, atTop, single, alone }: PaneProps) {
   const session = useAppStore((state) =>
     state.sessions.find((candidate) => candidate.id === sessionId),
   );
@@ -170,15 +168,14 @@ function PaneBar({ sessionId, side, active, way, single, alone }: PaneProps) {
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
   const toggleSidebar = useAppStore((state) => state.toggleSidebar);
   // Only the bar in the window's top left corner has the traffic lights over it.
-  const corner = !sidebarOpen && (side === 'first' || single);
-  // A bar half way down the window is not a place to drag the window by.
-  const atTop = side === 'first' || way !== 'below' || single;
+  const corner = !sidebarOpen && (index === 0 || single);
 
   return (
     <div
       className={cn(
         'flex h-13 shrink-0 items-center gap-2.5 border-b border-line pr-6',
-        atTop && 'drag-region',
+        // A bar half way down the window is not a place to drag the window by.
+        (atTop || single) && 'drag-region',
         // With the sidebar hidden, the traffic lights sit over this bar and need room.
         corner ? 'pl-22' : 'pl-6',
       )}
@@ -205,7 +202,7 @@ function PaneBar({ sessionId, side, active, way, single, alone }: PaneProps) {
             title="Show another session here (⌘K)"
             data-pane-title
             // The pane is yours by the time this runs: pressing anywhere in a pane takes you into it.
-            // With a pair, what is chosen takes this pane's place in it.
+            // In a split, what is chosen takes this pane's place in it.
             onClick={() => useAppStore.getState().openDialog({ kind: 'jump', here: way !== null })}
             className={cn(
               'truncate rounded-sm text-sm font-medium outline-none no-drag hover:text-ink focus-visible:ring-2 focus-visible:ring-focus',
@@ -220,7 +217,7 @@ function PaneBar({ sessionId, side, active, way, single, alone }: PaneProps) {
       )}
       <div className="ml-auto flex shrink-0 items-center gap-4">
         {active && <ToolkitButton />}
-        <SplitButtons side={side} way={way} single={single} alone={alone} />
+        <SplitButtons index={index} way={way} count={count} single={single} alone={alone} />
       </div>
     </div>
   );
@@ -337,9 +334,9 @@ function TerminalMenu({ sessionId, subject }: { sessionId: SessionId; subject: M
   );
 }
 
-/** One session's terminal under its bar. With a split there are two of these. */
+/** One session's terminal under its bar. With a split there are several of these. */
 function Pane({ size, ...pane }: PaneProps & { size: number | null }) {
-  const { sessionId, side, active } = pane;
+  const { sessionId, index, active } = pane;
   const select = useAppStore((state) => state.select);
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
   // While an edge or the line is being dragged the programs in the terminal are
@@ -389,8 +386,8 @@ function Pane({ size, ...pane }: PaneProps & { size: number | null }) {
 
   return (
     <section
-      aria-label={active ? 'The pane you are in' : 'The other pane'}
-      data-pane={side}
+      aria-label={active ? 'The pane you are in' : 'Another pane'}
+      data-pane={index}
       data-pane-session={sessionId}
       data-pane-active={active ? 'true' : undefined}
       className="relative flex min-h-0 min-w-0 flex-col"
@@ -442,34 +439,104 @@ function Pane({ size, ...pane }: PaneProps & { size: number | null }) {
   );
 }
 
-interface Room {
-  width: number;
-  height: number;
+/** One side of a split: its panes, laid out the other way from the sides, with a line between each two. */
+function Side({
+  side,
+  at,
+  way,
+  first,
+  count,
+  size,
+  shares,
+  room,
+  least,
+  selectedId,
+}: {
+  side: SplitSide;
+  /** Its number among the sides, from 0 */
+  at: number;
+  /** Which way the sides lie. The panes of a side lie the other way. */
+  way: SplitWay;
+  /** The number its first pane has among all the split's panes */
+  first: number;
+  /** How many panes the split has */
+  count: number;
+  /** Its room along the way the sides lie, in whole points, or null for all that is left */
+  size: number | null;
+  /** Its panes' shares, as they are drawn */
+  shares: ReadonlyArray<number>;
+  /** The room its panes share, in points */
+  room: number;
+  /** The least a line may leave one of them */
+  least: number;
+  selectedId: SessionId | null;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const sizes = wholeSizes(shares, room);
+
+  return (
+    <div
+      ref={list}
+      data-side={at}
+      className={cn('flex min-h-0 min-w-0', way === 'beside' ? 'flex-col' : 'flex-row')}
+      // A size in whole points, or all the room that is left.
+      style={{ flex: size === null ? '1 1 0' : `0 0 ${size}px` }}
+    >
+      {side.panes.map((pane, to) => (
+        <Fragment key={pane.id}>
+          {to > 0 && (
+            <SplitLine
+              list={list}
+              way={across(way)}
+              side={at}
+              index={to - 1}
+              shares={shares}
+              room={room}
+              least={least}
+            />
+          )}
+          <Pane
+            sessionId={pane.id}
+            index={first + to}
+            active={pane.id === selectedId}
+            way={way}
+            count={count}
+            atTop={way === 'beside' ? to === 0 : at === 0}
+            single={false}
+            alone={false}
+            // Whole points: a terminal drawn across half a point is drawn blurred.
+            size={sizes[to] ?? null}
+          />
+        </Fragment>
+      ))}
+    </div>
+  );
 }
 
-/** The space beside the sidebar: one pane, or two with a line between them. */
+/** The space beside the sidebar: one pane, or the panes of a split with lines between them. */
 export function TerminalPane() {
   const selectedId = useAppStore((state) => state.selectedId);
-  // The pair on screen: the one the session you are in belongs to.
+  // The split on screen: the one the session you are in belongs to.
   const split = useAppStore(shownSplit);
   const splitDrag = useAppStore((state) => state.splitDrag);
+  const room = useAppStore((state) => state.paneRoom);
+  const setPaneRoom = useAppStore((state) => state.setPaneRoom);
   // The focus log or the landscape lies over the panes. While one does, nothing here takes a key or a click.
   const covered = useAppStore((state) => state.view !== 'terminal');
   const area = useRef<HTMLElement>(null);
-  const [room, setRoom] = useState<Room | null>(null);
 
-  // How much room there is decides whether two panes fit, and how far the line can go.
+  // How much room there is decides whether the panes fit, and how far a line can go.
   useEffect(() => {
     const element = area.current;
     if (!element) {
       return undefined;
     }
     const observer = new ResizeObserver(() => {
-      setRoom({ width: element.clientWidth, height: element.clientHeight });
+      setPaneRoom({ width: element.clientWidth, height: element.clientHeight });
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [setPaneRoom]);
 
   // When what covered the panes goes away the keys go back to the terminal,
   // however it went: Esc, a click on a session, a shortcut. Not while a dialog
@@ -484,20 +551,43 @@ export function TerminalPane() {
   }, [covered]);
 
   const way = split?.way ?? null;
-  const along = room === null || way === null ? null : way === 'beside' ? room.width : room.height;
-  // Too little room for two: the split folds to the pane you are in.
-  const folded = along !== null && way !== null && folds(along, paneFloor(way, cellSize()));
-  // With room for two, the line can still leave one pane less than that.
-  const least = way === null ? 0 : paneLeast(way, cellSize());
-  const share =
-    split === null
-      ? 1
-      : along === null
-        ? split.share
-        : fitShare(splitDrag ?? split.share, along, least);
-  const mine = paneOf(split, selectedId) ?? 'first';
+  const cell = cellSize();
+  // Too little room for every pane: the split folds to the pane you are in.
+  const folded = split !== null && room !== null && folds(split, room, cell);
   const alone = split?.alone === true;
-  const both = split !== null && !folded && !alone;
+  const order = split === null ? [] : sessionsOf(split);
+  const mine = selectedId === null ? -1 : order.indexOf(selectedId);
+
+  // With room for all of them, each side has its share of the room along the
+  // way the sides lie, and each pane its share of its side across it.
+  const laidOut = (() => {
+    if (split === null || room === null || folded || alone) {
+      return null;
+    }
+    const beside = split.way === 'beside';
+    const along = beside ? room.width : room.height;
+    const over = beside ? room.height : room.width;
+    const least = paneLeast(split.way, cell);
+    const leastOver = paneLeast(across(split.way), cell);
+    const shares = fitShares(
+      splitDrag?.side === null ? splitDrag.shares : split.sides.map((side) => side.share),
+      along,
+      least,
+    );
+    const sizes = wholeSizes(shares, along);
+    const sides = split.sides.map((side, at) => ({
+      side,
+      // The number its first pane has among all the panes.
+      first: split.sides.slice(0, at).reduce((sum, earlier) => sum + earlier.panes.length, 0),
+      size: sizes[at] ?? null,
+      shares: fitShares(
+        splitDrag?.side === at ? splitDrag.shares : side.panes.map((pane) => pane.share),
+        over,
+        leastOver,
+      ),
+    }));
+    return { split, along, over, least, leastOver, shares, sides };
+  })();
 
   return (
     <main
@@ -507,6 +597,7 @@ export function TerminalPane() {
         way === 'below' ? 'flex-col' : 'flex-row',
       )}
       data-split={way ?? undefined}
+      data-split-panes={split === null ? undefined : order.length}
       data-split-folded={folded ? 'true' : undefined}
       data-split-alone={alone ? 'true' : undefined}
       inert={covered}
@@ -524,44 +615,48 @@ export function TerminalPane() {
           </button>
         </div>
       )}
-      {selectedId !== null && !both && (
+      {selectedId !== null && laidOut === null && (
         <Pane
-          key={mine}
+          key="single"
           sessionId={selectedId}
-          side={mine}
+          index={Math.max(mine, 0)}
           active
           way={way}
+          count={Math.max(order.length, 1)}
+          atTop
           single={split !== null}
           alone={alone}
           size={null}
         />
       )}
-      {split !== null && both && along !== null && (
-        <>
-          <Pane
-            key="first"
-            sessionId={split.first}
-            side="first"
-            active={mine === 'first'}
-            way={split.way}
-            single={false}
-            alone={false}
-            // Whole points: a terminal drawn across half a point is drawn blurred.
-            size={Math.round(share * (along - SPLIT_LINE))}
+      {laidOut?.sides.map(({ side, first, size, shares }, at) => (
+        // A side keeps its place in the line: what changes in it is its panes.
+        <Fragment key={at}>
+          {at > 0 && (
+            <SplitLine
+              list={area}
+              way={laidOut.split.way}
+              side={null}
+              index={at - 1}
+              shares={laidOut.shares}
+              room={laidOut.along}
+              least={laidOut.least}
+            />
+          )}
+          <Side
+            side={side}
+            at={at}
+            way={laidOut.split.way}
+            first={first}
+            count={order.length}
+            size={size}
+            shares={shares}
+            room={laidOut.over}
+            least={laidOut.leastOver}
+            selectedId={selectedId}
           />
-          <SplitLine area={area} way={split.way} share={share} room={along} least={least} />
-          <Pane
-            key="second"
-            sessionId={split.second}
-            side="second"
-            active={mine === 'second'}
-            way={split.way}
-            single={false}
-            alone={false}
-            size={null}
-          />
-        </>
-      )}
+        </Fragment>
+      ))}
     </main>
   );
 }

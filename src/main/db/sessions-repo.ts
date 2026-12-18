@@ -74,7 +74,7 @@ export async function saveSelectedSession(db: Database, id: SessionId | null): P
     .onConflictDoUpdate({ target: settings.key, set: { value } });
 }
 
-/** The pairs of sessions there were when the app last ran. What cannot be read counts as none. */
+/** The splits there were when the app last ran. What cannot be read counts as none. */
 export async function loadSplits(db: Database): Promise<Array<Split>> {
   const [row] = await db.select().from(settings).where(eq(settings.key, SPLITS));
   if (row === undefined || row.value === '') {

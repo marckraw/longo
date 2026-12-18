@@ -358,7 +358,7 @@ let measuredCell: CellSize | null = null;
 /**
  * The size of one character in a terminal, in points. It is read from a
  * terminal that is on screen. Before there is one it is worked out from the
- * font, which is close enough to say whether two panes fit.
+ * font, which is close enough to say whether the panes of a split fit.
  */
 export function cellSize(): CellSize {
   if (measuredCell !== null) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { initialStatus } from './session-state.ts';
 import type { SessionStatus } from './session-state.ts';
+import { pairOf } from './split.ts';
 import type { Split } from './split.ts';
 import type { SessionInfo } from './types.ts';
 import {
@@ -44,7 +45,7 @@ function status(more: Partial<SessionStatus> = {}): SessionStatus {
 const agentDone = status({ agent: true, state: 'done' });
 
 function pair(first: string, second: string): Split {
-  return { first, second, way: 'beside', share: 0.5, alone: false };
+  return pairOf(first, second, 'beside');
 }
 
 describe('a session in use', () => {
