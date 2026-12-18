@@ -4,7 +4,7 @@ import { describeGroupNameProblem } from '@shared/groups.ts';
 import type { GroupNameProblem } from '@shared/groups.ts';
 import { sessionName } from '@shared/session-labels.ts';
 import { initialStatus } from '@shared/session-state.ts';
-import { partnerOf } from '@shared/split.ts';
+import { membersOf } from '@shared/split.ts';
 import type { Group, SessionId, SessionInfo } from '@shared/types.ts';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -54,11 +54,10 @@ export function GroupDialog({ group, initialSessionIds, onClose }: GroupDialogPr
     : ordered;
   const chosenCount = listed.filter((session) => chosen.has(session.id)).length;
 
-  // A pair lives in one group, so its two sessions are chosen together.
+  // A split lives in one group, so its sessions are chosen together.
   const toggle = (id: SessionId, checked: boolean): void => {
     const next = new Set(chosen);
-    const partner = partnerOf(splits, id);
-    for (const each of partner === null ? [id] : [id, partner]) {
+    for (const each of membersOf(splits, id)) {
       if (checked) {
         next.add(each);
       } else {

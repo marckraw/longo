@@ -15,6 +15,8 @@ import {
   saveSession,
 } from './sessions-repo.ts';
 import type { SessionRecord } from './sessions-repo.ts';
+import { pairOf } from '@shared/split.ts';
+import type { Split } from '@shared/split.ts';
 
 const migrations = resolve(import.meta.dirname, '../../../drizzle');
 
@@ -144,19 +146,50 @@ describe('sessions in the database', () => {
     expect(await loadSelectedSession(open.db)).toBeNull();
   });
 
-  it('remembers which sessions are paired, or that none are', async () => {
+  it('remembers which sessions are shown together, or that none are', async () => {
     expect(await loadSplits(open.db)).toEqual([]);
-    const pairs = [
-      { first: 'a', second: 'b', way: 'below', share: 0.6, alone: false },
-      { first: 'c', second: 'd', way: 'beside', share: 0.5, alone: true },
-    ] as const;
-    await saveSplits(open.db, pairs);
-    expect(await loadSplits(open.db)).toEqual(pairs);
+    const splits: Array<Split> = [
+      { ...pairOf('a', 'b', 'below'), alone: true },
+      {
+        way: 'beside',
+        alone: false,
+        sides: [
+          { share: 0.6, panes: [{ id: 'c', share: 1 }] },
+          {
+            share: 0.4,
+            panes: [
+              { id: 'd', share: 0.5 },
+              { id: 'e', share: 0.25 },
+              { id: 'f', share: 0.25 },
+            ],
+          },
+        ],
+      },
+    ];
+    await saveSplits(open.db, splits);
+    expect(await loadSplits(open.db)).toEqual(splits);
     await saveSplits(open.db, []);
     expect(await loadSplits(open.db)).toEqual([]);
   });
 
-  it('takes pairs it cannot read for none', async () => {
+  it('reads a pair kept by 0.8.1 or before as a split of two', async () => {
+    await open.db.insert(settings).values({
+      key: 'splits',
+      value: '[{"first":"a","second":"b","way":"below","share":0.75,"alone":true}]',
+    });
+    expect(await loadSplits(open.db)).toEqual([
+      {
+        way: 'below',
+        alone: true,
+        sides: [
+          { share: 0.75, panes: [{ id: 'a', share: 1 }] },
+          { share: 0.25, panes: [{ id: 'b', share: 1 }] },
+        ],
+      },
+    ]);
+  });
+
+  it('takes splits it cannot read for none', async () => {
     await open.db.insert(settings).values({ key: 'splits', value: '[{"first":"a"' });
     expect(await loadSplits(open.db)).toEqual([]);
     await open.db

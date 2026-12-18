@@ -128,16 +128,16 @@ The second line of a row: what the session is doing right now, in a few words ("
 The small shape at the start of a row. Its shape says what runs in the session: an agent's own mark (Claude Code, Codex, Gemini, Antigravity, or a robot for an agent with none), a triangle for a command you ran, a chevron for a shell at its prompt. For an agent its colour says how it is going, and it breathes while the agent works. The same marker sits before the session's name in the pane bar and in Jump.
 
 **Pane**
-The area of the window that shows one session's screen. There is one pane, or two with a split. The pane you are in takes what you type; the other is dimmed, unless its session needs you.
+The area of the window that shows one session's screen. There is one pane, or several with a split. The pane you are in takes what you type; the others are dimmed, unless their session needs you.
 
 **Split**
-Two panes on screen at once, side by side or one above the other, showing a pair.
+Two or more sessions that are shown together, each in its own pane. The split belongs to its sessions, not to the window: going to any of them shows all, and each split keeps its own layout. A session is in one split at most. A split lives in one group, or in none: a session from elsewhere is brought over, and moving one moves the others. In the sidebar their rows are listed together in one thin box, which is the only sign of a split. Going somewhere never changes a split. Take out of the split removes one session; the others stay together, and a split of one is no split. Until 0.8.1 a split held two sessions and was called a pair.
 
-**Pair**
-Two sessions that are shown together. The pair belongs to the two sessions, not to the window: going to either shows both, and each pair keeps its own layout. A session is in one pair at most. A pair lives in one group, or in none: pairing a session from elsewhere brings it over, and moving one moves the other. In the sidebar its two rows are listed together in one thin box, which is the only sign of a pair. Going somewhere never changes a pair. Unpair ends it.
+**Side**
+One of the parts a split is laid out in first. The sides lie beside each other, or one below the other. Each side is one pane, or several laid out the other way: a column of panes where the sides lie beside each other, a row where they lie below.
 
 **Folded**
-What a split is when the window has no room for both panes: one pane at a time, with a switch in the pane bar. Show alone does the same on purpose. Two panes are shown where each can have 80 columns, or 10 rows when stacked. Once they are shown, the line between them can leave one pane as few as 50 columns.
+What a split is when the window has no room for all its panes: one pane at a time, with a switch in the pane bar that goes round them. Show alone does the same on purpose. Panes are shown together where each can have 80 columns, and 5 rows where they are stacked. Once they are shown, a line between two can leave one as few as 50 columns, or 5 rows. A pane is not added where the ones on screen would then have to fold.
 
 **Pane bar**
 The strip above a pane that says which session it shows and that session's current folder. Its right end holds the split's buttons, and clicking the session's name opens Jump for that pane.

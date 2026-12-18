@@ -496,12 +496,12 @@ async function start(): Promise<void> {
         );
       },
       noteSplits: (splits) => {
-        // The same goes for the pairs: they end as their sessions do, and that is not you ending them.
+        // The same goes for the splits: they end as their sessions do, and that is not you ending them.
         if (ending) {
           return;
         }
         saveSplits(database.db, splits).catch((error: unknown) =>
-          log.warn('Could not save which sessions are paired', error),
+          log.warn('Could not save which sessions are shown together', error),
         );
       },
     },

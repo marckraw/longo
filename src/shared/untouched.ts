@@ -6,7 +6,7 @@
 
 import { hasLeftSomethingRunning } from './session-state.ts';
 import type { SessionStatus } from './session-state.ts';
-import { partnerOf } from './split.ts';
+import { membersOf } from './split.ts';
 import type { Split } from './split.ts';
 import type { SessionId, SessionInfo } from './types.ts';
 
@@ -67,15 +67,15 @@ export function touchedAt(info: SessionInfo, status: SessionStatus): number {
   return Math.max(info.touchedAt, status.lastInputAt);
 }
 
-/** One session, or the two of a pair, that have gone untouched, and for how long. */
+/** One session, or those of a split, that have gone untouched, and for how long. */
 export interface Untouched {
   ids: Array<SessionId>;
   forMs: number;
 }
 
 /**
- * What is untouched, the longest first. The two sessions of a pair count as
- * one: touching either touches both, and the pair is at rest only when both are.
+ * What is untouched, the longest first. The sessions of a split count as one:
+ * touching any of them touches all, and the split is at rest only when all are.
  */
 export function untouchedSessions(
   sessions: ReadonlyArray<SessionInfo>,
@@ -95,8 +95,7 @@ export function untouchedSessions(
     if (counted.has(session.id)) {
       continue;
     }
-    const partner = byId.get(partnerOf(splits, session.id) ?? '');
-    const members = partner === undefined ? [session] : [session, partner];
+    const members = membersOf(splits, session.id).flatMap((id) => byId.get(id) ?? []);
     let touched = 0;
     let atRest = true;
     for (const member of members) {

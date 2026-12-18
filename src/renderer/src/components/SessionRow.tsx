@@ -8,7 +8,7 @@ import {
   sessionName,
 } from '@shared/session-labels.ts';
 import { initialStatus } from '@shared/session-state.ts';
-import { otherSession, splitOf } from '@shared/split.ts';
+import { otherSessions, splitOf } from '@shared/split.ts';
 import type { SessionId, SessionInfo } from '@shared/types.ts';
 import { untouchedDetail } from '@shared/untouched.ts';
 import {
@@ -116,11 +116,11 @@ function NameField({ session, automaticName }: { session: SessionInfo; automatic
 export function SessionRow({ session, index }: SessionRowProps) {
   const status = useAppStore((state) => state.statuses[session.id]) ?? initialStatus(0);
   const selected = useAppStore((state) => state.selectedId === session.id);
-  // On screen in the pane you are not in. The box around the pair's two rows says so.
-  const beside = useAppStore((state) => otherSession(state) === session.id);
-  // The pair this session is in, if any: going to either of its sessions shows both.
-  const pair = useAppStore((state) => splitOf(state.splits, session.id));
-  const unpair = useAppStore((state) => state.unpair);
+  // On screen in a pane you are not in. The box around the split's rows says so.
+  const beside = useAppStore((state) => otherSessions(state).includes(session.id));
+  // The split this session is in, if any: going to any of its sessions shows all of them.
+  const split = useAppStore((state) => splitOf(state.splits, session.id));
+  const takeOut = useAppStore((state) => state.takeOut);
   const dragging = useAppStore((state) => state.drag.sessionId === session.id);
   const groups = useAppStore((state) => state.groups);
   const now = useAppStore((state) => state.now);
@@ -182,7 +182,7 @@ export function SessionRow({ session, index }: SessionRowProps) {
               data-session-row={session.id}
               aria-current={selected ? 'true' : undefined}
               data-beside={beside ? 'true' : undefined}
-              data-paired={pair?.way}
+              data-paired={split?.way}
               data-untouched={untouched === null ? undefined : 'true'}
               onDragStart={startDrag}
               onDragEnd={() => setDrag({ sessionId: null, over: null })}
@@ -242,7 +242,7 @@ export function SessionRow({ session, index }: SessionRowProps) {
             Use automatic name
           </ContextMenuItem>
         )}
-        {/* Next to the session you are in. That one cannot go beside itself. */}
+        {/* In a new pane next to the session you are in. That one cannot go beside itself. */}
         <ContextMenuItem
           disabled={selected}
           onClick={() => void jumpTo(session.id, 'beside').then(() => typeIn(session.id))}
@@ -255,14 +255,14 @@ export function SessionRow({ session, index }: SessionRowProps) {
         >
           Open below
         </ContextMenuItem>
-        {pair !== null && (
+        {split !== null && (
           <ContextMenuItem
             onClick={() => {
-              unpair(session.id);
+              takeOut(session.id);
               typeIn(useAppStore.getState().selectedId);
             }}
           >
-            Unpair
+            Take out of the split
           </ContextMenuItem>
         )}
         <ContextMenuSeparator />

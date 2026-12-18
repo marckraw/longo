@@ -61,24 +61,34 @@ e2e            Playwright tests that start the real app.
   in your default browser. Only web and mail addresses are ever opened. Right-clicking a
   link offers Open link, Open with (the browsers on this Mac) and Copy link; anywhere
   else in the terminal it offers Copy and Paste.
-- **A split** is a pair of sessions shown together, side by side or one above the other.
-  Command D starts a session to the right of the one you are in, Shift Command D under
-  it, in the same folder and group; a row's menu has Open beside and Open below for a
-  session you already have. The pair belongs to its two sessions, not to the window:
-  going to either of them, in the sidebar, in Jump or with Command 1 to 9, shows both,
-  and every pair keeps its own layout. So each project can have its agent and its shell,
-  and switching project switches both panes. Going somewhere never changes a pair; only
-  Open beside, Open below, Jump's Option Enter and Unpair do. A pair lives in one group,
-  or in none: pairing a session from elsewhere brings it to the group you are in, and
-  moving one session of a pair moves the other. The sidebar lists the two rows together
-  in one thin box, which is the only sign of a pair. Option Command and an arrow moves
-  between the panes, and Shift Command Enter shows one pane or both. The rules are in
-  `src/shared/split.ts`, and why they are what they are is in
-  `docs/ADRs/0001-a-split-is-a-pair-in-one-group.md`. Two panes are shown where each
-  can have 80 columns, or 10 rows when stacked: with less room the split folds to one
-  pane at a time. Drag the line between them to give one pane more, until the other is
-  down to 50 columns, which is two thirds of the room or more; double-click the line to
-  make them even. Pairs are kept through a restart.
+- **A split** is two or more sessions shown together. Command D starts a session to the
+  right of the one you are in, Shift Command D under it, in the same folder and group;
+  a row's menu has Open beside and Open below for a session you already have. Do it
+  again in any pane and the split has one more. It is laid out in two steps: its sides
+  lie beside each other or one below the other, and each side is one pane or several
+  laid out the other way. So an agent can have the left half and four commands a
+  column on the right, or the agent the top and a row of commands under it. A new pane
+  goes right after the one you are in and gets an even part of the room.
+- **A split belongs to its sessions**, not to the window: going to any of them, in the
+  sidebar, in Jump or with Command 1 to 9, shows all of them, and every split keeps
+  its own layout. So each project can have its agent and its shells, and switching
+  project switches every pane. Going somewhere never changes a split; only Open
+  beside, Open below, Jump's Option Enter and Take out of the split do. A split lives
+  in one group, or in none: a session from elsewhere is brought to the group you are
+  in, and moving one session of a split moves the others. The sidebar lists their rows
+  together in one thin box, which is the only sign of a split. The rules are in
+  `src/shared/split.ts`, and why they are what they are is in `docs/ADRs`. Splits are
+  kept through a restart.
+- **Moving and resizing in a split.** Option Command and an arrow goes to the pane
+  that lies that way; between sides you land in the pane you were last in there. Shift
+  Command Enter shows only the pane you are in, or all of them again. Drag a line to
+  give one of the two panes it lies between more, until the other is down to 50
+  columns or 5 rows; double-click it to make all on its line even.
+- **A split never squeezes its panes away.** Panes are shown together where each can
+  have 80 columns, and 5 rows where they are stacked. A pane is not added where the
+  ones on screen would no longer all fit: longo. says there is no room. In a window
+  that has become too small for them the split folds to one pane at a time, with a
+  switch in the pane bar that goes round them.
 - **The sidebar's width** is yours: drag its right edge, between 220 and 480 points.
   Double-click the edge to put it back to 304. The width is kept with the settings,
   and the terminal is told its new size once, when you let go.
@@ -161,11 +171,12 @@ word is enough ("fps" finds Fix preset sync). Enter goes to the chosen session, 
 opens its group if that was collapsed. When nothing matches, Enter starts a session
 with what you typed as its name.
 
-Jump is also how a pair gets another session. Enter goes to the chosen session, and
-its pair comes with it. Option Enter puts it in the pane next to the one you are in, in
-place of the session there; with one pane that makes the pair, and Shift Option Enter
-makes it stacked. Clicking a pane's name in its bar opens Jump for that pane, and then
-Enter puts the chosen session in that pane.
+Jump is also how a split gets another session. Enter goes to the chosen session, and
+its split comes with it. Option Enter opens it in a new pane beside the one you are in,
+and Shift Option Enter under it; with one pane that makes the split. A session that is
+already in your split moves there. Clicking a pane's name in its bar opens Jump for
+that pane, and then Enter puts the chosen session in that pane, in place of the one
+that was there.
 
 What matches, in what order, and which letters are marked is decided in
 `src/shared/jump.ts`. How recently you were in a session is kept only while the app
@@ -233,7 +244,7 @@ and sends no notification.
   at least one. It opens the list: every untouched session, the longest first, all
   ticked. Close ends the ticked ones. One you untick stays and counts as touched then,
   so it is listed again only after the same time has passed.
-- **The two sessions of a pair count as one**: touching either touches both, and they
+- **The sessions of a split count as one**: touching any of them touches all, and they
   are listed, kept and closed together.
 - **The time is kept through a restart.** The window tells the main process every half
   minute which sessions were touched, and it is saved with the session. An agent that
@@ -419,7 +430,7 @@ sessions themselves come back. An update you ignore is installed the next time y
 
 - The records of Codex and Antigravity conversations. Their toolkits are what the agent
   answers, not what a running conversation was given.
-- More than two panes, and a split of its own for each group.
+- A third step in a split's layout: a pane of a column split sideways again.
 - Jump does not find groups, or what is on a session's screen.
 - Resuming any agent but Claude Code and Codex, or with the options it was started with.
 - An exact record of what was typed, for the command a restored session is offered. It

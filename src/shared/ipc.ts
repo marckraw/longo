@@ -74,7 +74,7 @@ export interface AppApi {
     close: (id: SessionId) => Promise<void>;
     closeMany: (ids: Array<SessionId>) => Promise<void>;
     move: (id: SessionId, groupId: GroupId | null) => Promise<void>;
-    /** Moves several sessions to one group, or to none, in one step: a pair moves together */
+    /** Moves several sessions to one group, or to none, in one step: a split moves together */
     moveMany: (ids: Array<SessionId>, groupId: GroupId | null) => Promise<void>;
     /** Gives a session a name that stays. Null, or an empty name, goes back to the automatic one. */
     rename: (id: SessionId, name: string | null) => Promise<void>;
@@ -93,7 +93,7 @@ export interface AppApi {
     noteSelected: (id: SessionId | null) => void;
     /** Says that these sessions were touched just now: typed in, at work, or kept when tidying up */
     touch: (ids: Array<SessionId>) => void;
-    /** Says which sessions are paired, so the same pairs are there after a restart */
+    /** Says which sessions are shown together, so the same splits are there after a restart */
     noteSplits: (splits: ReadonlyArray<Split>) => void;
     /** The app is about to quit, and asks what every terminal shows */
     onScreensWanted: (answer: () => Array<SessionScreen>) => Unsubscribe;

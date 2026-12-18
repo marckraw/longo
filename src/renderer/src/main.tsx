@@ -154,7 +154,7 @@ async function start(): Promise<void> {
   const initial = await window.api.state.get();
   prepareTerminals(initial.sessions.map((session) => session.id));
   store.getState().applyState(initial);
-  // The pairs there were, now that the sessions they name are known.
+  // The splits there were, now that the sessions they name are known.
   store.getState().restoreSplits(restored.splits);
   announceUpdate(initial.updateReady);
 
