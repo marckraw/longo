@@ -150,11 +150,19 @@ function LinkMenu({
   );
 }
 
-/** A small field for the name of a category made without leaving the dialog. */
-function NewCategory({ onDone }: { onDone: (id: string | null) => void }) {
+/**
+ * A small field for the name of a category made without leaving the dialog. When
+ * it is done it says whether the keys are still in it: they are after Return or
+ * Esc, and not when you clicked something else.
+ */
+function NewCategory({ onDone }: { onDone: (id: string | null, keysHere: boolean) => void }) {
   const categories = useAppStore((state) => state.focus.categories);
   const [name, setName] = useState('');
   const [problem, setProblem] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  // Not when you clicked elsewhere while the category was being saved.
+  const keysHere = (): boolean => document.activeElement === input.current;
 
   const create = async (): Promise<void> => {
     const result = await attempt(
@@ -162,9 +170,9 @@ function NewCategory({ onDone }: { onDone: (id: string | null) => void }) {
       'The category could not be made.',
     );
     if (result === null) {
-      onDone(null);
+      onDone(null, keysHere());
     } else if (result.ok) {
-      onDone(result.category.id);
+      onDone(result.category.id, keysHere());
     } else {
       setProblem(true);
     }
@@ -172,6 +180,7 @@ function NewCategory({ onDone }: { onDone: (id: string | null) => void }) {
 
   return (
     <input
+      ref={input}
       autoFocus
       value={name}
       placeholder="Its name"
@@ -182,7 +191,7 @@ function NewCategory({ onDone }: { onDone: (id: string | null) => void }) {
         setName(event.target.value);
         setProblem(false);
       }}
-      onBlur={() => onDone(null)}
+      onBlur={() => onDone(null, false)}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
           // The name is kept; the dialog is not sent.
@@ -191,7 +200,7 @@ function NewCategory({ onDone }: { onDone: (id: string | null) => void }) {
         } else if (event.key === 'Escape') {
           // Esc drops the name, not the whole dialog.
           event.stopPropagation();
-          onDone(null);
+          onDone(null, true);
         }
       }}
       className={cn(
@@ -244,6 +253,16 @@ export function FocusDialog({ asked, ended, editing, onClose }: FocusDialogProps
     knownTags(focus.current ? [...log, focus.current] : log),
   );
   const recents = editing === null && typed.trim() === '' ? recentFocuses(log) : [];
+
+  /** Gives the keys to the name, at its end: typing adds to it, and Return sends the dialog. */
+  const backToName = (): void => {
+    const name = field.current;
+    if (name !== null) {
+      name.focus();
+      // Getting the keys selects the whole name, which the next letter would replace.
+      name.setSelectionRange(name.value.length, name.value.length);
+    }
+  };
 
   const dismiss = (): void => {
     if (editing === null) {
@@ -445,7 +464,12 @@ export function FocusDialog({ asked, ended, editing, onClose }: FocusDialogProps
               ))}
               {addingCategory ? (
                 <NewCategory
-                  onDone={(id) => {
+                  onDone={(id, keysHere) => {
+                    if (keysHere) {
+                      // Before the field goes. Keys left in a field that is gone
+                      // fall to the dialog itself, where Return starts nothing.
+                      backToName();
+                    }
                     setAddingCategory(false);
                     if (id !== null) {
                       setCategoryId(id);
