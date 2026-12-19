@@ -4,6 +4,7 @@ What each release brings. A release's notes are its section here, `## <version>`
 
 ## 0.10.0
 
+- **longo. has an icon of its own.** The Dock, the app switcher and its notifications showed the icon every Electron app starts with. It is now a terminal's prompt with the dot of the name where the cursor would be, on a dark plate.
 - **longo. tells you when an agent finishes.** Until now it spoke up only when an agent asked you something or failed, so after handing an agent a long task and going to another app you had to come back and look. Now, when an agent finishes its turn while longo. is not in front, macOS shows a notification with the session's name, its group and "Done". Clicking it takes you to that session. A turn that leaves a command or an agent of its own running is not called finished until that has ended too. Coming back to longo. takes the "Done" notifications away, because the sidebar says it now. It has its own switch in Settings, "Tell me when an agent finishes", and it does not add to the number on the Dock icon, which still counts only the sessions that need you.
 
 ## 0.9.3
