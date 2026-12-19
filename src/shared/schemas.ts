@@ -62,6 +62,8 @@ export const settingsSchema = z.object({
   resumeAgents: z.boolean(),
   /** Show a notification when an agent needs you or fails while you are in another app */
   tellWhenNeeded: z.boolean(),
+  /** Show a notification when an agent finishes its turn while you are in another app */
+  tellWhenFinished: z.boolean(),
   /** The sidebar's width, in points */
   sidebarWidth: z.number().int().min(SIDEBAR.narrowest).max(SIDEBAR.widest),
   /** Ask what you are focusing on when there has been no focus for a while */
@@ -291,6 +293,15 @@ export const waitingSchema = z.object({
   why: z.enum(['needs-you', 'failed']),
 });
 export const waitingListSchema = z.array(waitingSchema);
+
+/** A session whose agent has finished, as the window reports it for a notification. */
+export const finishedSchema = z.object({
+  id: z.string(),
+  name: z.string().max(200),
+  group: z.string().max(200).nullable(),
+  at: z.number(),
+});
+export const finishedListSchema = z.array(finishedSchema);
 
 /** What a QA run can see of what the app told macOS. */
 export const attentionSchema = z.object({

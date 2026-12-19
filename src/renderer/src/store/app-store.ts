@@ -207,6 +207,7 @@ export const useAppStore = create<Store>((set, get) => ({
   settings: {
     resumeAgents: true,
     tellWhenNeeded: true,
+    tellWhenFinished: true,
     sidebarWidth: SIDEBAR.usual,
     askFocus: true,
     untouchedAfter: UNTOUCHED_AFTER_DEFAULT,

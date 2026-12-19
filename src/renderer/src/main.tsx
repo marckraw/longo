@@ -3,7 +3,7 @@ import '@xterm/xterm/css/xterm.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { toast } from 'sonner';
-import { waitingSessions } from '@shared/attention.ts';
+import { finishedSessions, waitingSessions } from '@shared/attention.ts';
 import { addressSide } from '@shared/links.ts';
 import { touchedSince } from '@shared/untouched.ts';
 import { App } from './App.tsx';
@@ -104,14 +104,16 @@ async function start(): Promise<void> {
   });
   window.api.sessions.onScreensWanted(() => terminalScreens());
 
-  // The main process is told which sessions are waiting on you, each time that changes.
-  let reported = '[]';
+  // The main process is told which sessions are waiting on you and which have
+  // finished, each time that changes.
+  let reported = '[[],[]]';
   store.subscribe((state) => {
     const waiting = waitingSessions(state.sessions, state.groups, state.statuses);
-    const said = JSON.stringify(waiting);
+    const finished = finishedSessions(state.sessions, state.groups, state.statuses);
+    const said = JSON.stringify([waiting, finished]);
     if (said !== reported) {
       reported = said;
-      window.api.attention.report(waiting);
+      window.api.attention.report(waiting, finished);
     }
   });
   window.setInterval(() => {

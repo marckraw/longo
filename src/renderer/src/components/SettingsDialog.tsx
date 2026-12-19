@@ -86,6 +86,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               on={settings.tellWhenNeeded}
               onChange={(tellWhenNeeded) => change({ tellWhenNeeded })}
             />
+            <SettingRow
+              name="Tell me when an agent finishes"
+              does="macOS shows a notification when an agent finishes its turn while you are in another app."
+              on={settings.tellWhenFinished}
+              onChange={(tellWhenFinished) => change({ tellWhenFinished })}
+            />
           </ul>
           <p className="text-xs font-medium text-ink-faint">
             The number on the Dock icon stays either way.

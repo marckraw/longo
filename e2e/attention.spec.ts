@@ -1,5 +1,6 @@
-// What the app tells macOS when a session wants you. A QA run shows nothing on
-// the Mac it runs on: the app keeps what it would have shown, and the run reads that.
+// What the app tells macOS when a session wants you or has finished. A QA run shows
+// nothing on the Mac it runs on: the app keeps what it would have shown, and the run
+// reads that.
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -71,6 +72,68 @@ test('the Dock counts the sessions that want you, and a notification takes you t
     await pinStatus(page, graph, 'needs-you', { topic: 'Graph view' });
     await expect.poll(() => attention(page)).toMatchObject({ badge: 3 });
     expect((await attention(page)).shown).toHaveLength(3);
+  } finally {
+    await app.close();
+  }
+});
+
+test('an agent that finishes while you are away says so, unless that is switched off', async () => {
+  const { app, page } = await launch();
+  try {
+    // One agent is asking and one has failed. The one that was done from the start says nothing.
+    const ids = await seed(page);
+    const [, graph, , , dependabot, , deploy] = ids;
+    if (!graph || !dependabot || !deploy) {
+      throw new Error('Expected seven sessions');
+    }
+    await expect.poll(async () => (await attention(page)).shown).toHaveLength(2);
+
+    // A working agent finishes. It is said once, and the Dock does not count it.
+    const worked = Date.now() - 60_000;
+    await pinStatus(page, graph, 'done', { topic: 'Graph view', workedAt: worked });
+    await expect.poll(async () => (await attention(page)).shown).toHaveLength(3);
+    expect(await attention(page)).toMatchObject({
+      badge: 2,
+      shown: [{}, {}, { id: graph, title: 'Graph view', subtitle: '', body: 'Done' }],
+    });
+
+    // A turn that leaves something running has not finished until that has ended too.
+    await pinStatus(page, deploy, 'background', {
+      topic: 'Deploy agents daemon',
+      workedAt: worked,
+    });
+    await createGroup(page, 'Backpack', ['Deploy agents daemon']);
+    expect((await attention(page)).shown).toHaveLength(3);
+    await pinStatus(page, deploy, 'done', { topic: 'Deploy agents daemon', workedAt: worked });
+    await expect.poll(async () => (await attention(page)).shown).toHaveLength(4);
+    expect((await attention(page)).shown.at(-1)).toEqual({
+      id: deploy,
+      title: 'Deploy agents daemon',
+      subtitle: 'Backpack',
+      body: 'Done',
+    });
+
+    // Switched off, the next turn to finish says nothing, and an agent that asks still does.
+    await app.evaluate(({ Menu }) => {
+      Menu.getApplicationMenu()?.getMenuItemById('settings')?.click();
+    });
+    const dialog = page.getByRole('dialog');
+    const tell = dialog.getByRole('switch', { name: 'Tell me when an agent finishes' });
+    await expect(tell).toBeChecked();
+    await tell.click();
+    await expect(tell).not.toBeChecked();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await pinStatus(page, graph, 'working', { topic: 'Graph view', workedAt: Date.now() });
+    await pinStatus(page, graph, 'done', { topic: 'Graph view', workedAt: worked });
+    await pinStatus(page, dependabot, 'needs-you', {
+      topic: 'Dependabot triage',
+      message: 'Wants to run pnpm test',
+    });
+    await expect.poll(async () => (await attention(page)).shown).toHaveLength(5);
+    expect((await attention(page)).shown.at(-1)).toMatchObject({
+      id: dependabot,
+      body: 'Wants to run pnpm test',
+    });
   } finally {
     await app.close();
   }

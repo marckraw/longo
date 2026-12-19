@@ -2,6 +2,10 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.10.0
+
+- **longo. tells you when an agent finishes.** Until now it spoke up only when an agent asked you something or failed, so after handing an agent a long task and going to another app you had to come back and look. Now, when an agent finishes its turn while longo. is not in front, macOS shows a notification with the session's name, its group and "Done". Clicking it takes you to that session. A turn that leaves a command or an agent of its own running is not called finished until that has ended too. Coming back to longo. takes the "Done" notifications away, because the sidebar says it now. It has its own switch in Settings, "Tell me when an agent finishes", and it does not add to the number on the Dock icon, which still counts only the sessions that need you.
+
 ## 0.9.3
 
 - **Sessions that print without end no longer pile up in the window.** One session flooding its terminal was always fine. With three at once the shells printed faster than the window could take in: within seconds a gigabyte was waiting there, the terminals threw most of it away, and Control C took two seconds to be heard. A shell is now held back once it is a million characters ahead of its terminal, the way a pipe holds back a program that writes faster than the other end reads. Nothing is lost, the window's memory stays where it was, and Control C answers at once.

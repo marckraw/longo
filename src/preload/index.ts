@@ -116,8 +116,8 @@ const api: AppApi = {
       }),
   },
   attention: {
-    report: (waiting) => {
-      ipcRenderer.send(channels.attentionReport, waiting);
+    report: (waiting, finished) => {
+      ipcRenderer.send(channels.attentionReport, waiting, finished);
     },
   },
   links: {

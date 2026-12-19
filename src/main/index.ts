@@ -422,6 +422,7 @@ async function start(): Promise<void> {
   const attention = createAttention({
     inFront: () => window?.isFocused() === true,
     wanted: () => settings.tellWhenNeeded,
+    finishedWanted: () => settings.tellWhenFinished,
     goTo: (id) => {
       bringForward();
       send(channels.command, { type: 'show-session', id } satisfies AppCommand);
@@ -571,6 +572,8 @@ async function start(): Promise<void> {
   };
   opened.on('resize', keepBounds);
   opened.on('move', keepBounds);
+  // Back in the app, the sidebar says which agents are done.
+  opened.on('focus', () => attention.cameForward());
 
   app.on('before-quit', (event) => {
     if (readyToQuit) {

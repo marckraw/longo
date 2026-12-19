@@ -4,7 +4,7 @@
 import { homedir } from 'node:os';
 import { ipcMain } from 'electron';
 import { channels } from '@shared/ipc.ts';
-import type { Waiting } from '@shared/attention.ts';
+import type { Finished, Waiting } from '@shared/attention.ts';
 import type { Focus } from '@shared/focus.ts';
 import type {
   AppState,
@@ -34,6 +34,7 @@ import {
   sessionIdSchema,
   takenInSchema,
   waitingListSchema,
+  finishedListSchema,
   sessionNameInputSchema,
   sessionIdsSchema,
   sessionScreensSchema,
@@ -56,7 +57,7 @@ export interface IpcParts {
   announce: () => void;
   qa: { enabled: boolean; setFailSaves: (fail: boolean) => void };
   attention: {
-    report: (waiting: Array<Waiting>) => void;
+    report: (waiting: Array<Waiting>, finished: Array<Finished>) => void;
     shown: () => Attention;
     click: (id: SessionId) => void;
   };
@@ -308,8 +309,8 @@ export function registerIpc(parts: IpcParts): void {
 
   ipcMain.handle(channels.updateInstall, () => parts.updates.install());
 
-  ipcMain.on(channels.attentionReport, (_event, waiting: unknown) => {
-    parts.attention.report(waitingListSchema.parse(waiting));
+  ipcMain.on(channels.attentionReport, (_event, waiting: unknown, finished: unknown) => {
+    parts.attention.report(waitingListSchema.parse(waiting), finishedListSchema.parse(finished));
   });
   ipcMain.handle(channels.qaAttention, () => parts.attention.shown());
   ipcMain.handle(channels.qaClickNotification, (_event, id: unknown) => {

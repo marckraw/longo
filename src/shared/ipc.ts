@@ -2,7 +2,7 @@
 // implements it, the window calls it as `window.api`.
 
 import type { z } from 'zod';
-import type { Waiting } from './attention.ts';
+import type { Finished, Waiting } from './attention.ts';
 import type { Focus, FocusCategory, FocusInput } from './focus.ts';
 import type { Browser } from './links.ts';
 import type {
@@ -117,8 +117,11 @@ export interface AppApi {
     onCommand: (listener: (command: AppCommand) => void) => Unsubscribe;
   };
   attention: {
-    /** Says which sessions are waiting on you, for the Dock icon and for notifications */
-    report: (waiting: Array<Waiting>) => void;
+    /**
+     * Says which sessions are waiting on you, for the Dock icon and for notifications,
+     * and which have finished, for notifications
+     */
+    report: (waiting: Array<Waiting>, finished: Array<Finished>) => void;
   };
   links: {
     /** Opens a web or mail address a terminal showed, in the default browser */
