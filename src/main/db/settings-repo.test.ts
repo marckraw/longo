@@ -54,6 +54,7 @@ describe('settings in the database', () => {
     const chosen = {
       resumeAgents: false,
       tellWhenNeeded: false,
+      tellWhenFinished: false,
       sidebarWidth: 260,
       askFocus: false,
       untouchedAfter: 'week' as const,
@@ -68,6 +69,15 @@ describe('settings in the database', () => {
     expect(DEFAULT_SETTINGS.tellWhenNeeded).toBe(true);
     await saveSettings(open.db, { ...DEFAULT_SETTINGS, tellWhenNeeded: false });
     expect((await loadSettings(open.db)).tellWhenNeeded).toBe(false);
+  });
+
+  it('tells you when an agent finishes until you say not to, and apart from when it needs you', async () => {
+    expect(DEFAULT_SETTINGS.tellWhenFinished).toBe(true);
+    await saveSettings(open.db, { ...DEFAULT_SETTINGS, tellWhenFinished: false });
+    expect(await loadSettings(open.db)).toMatchObject({
+      tellWhenFinished: false,
+      tellWhenNeeded: true,
+    });
   });
 
   it('keeps where the window was, and makes nothing of what it cannot read', async () => {

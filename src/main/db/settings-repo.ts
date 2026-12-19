@@ -14,6 +14,7 @@ import { settings } from './schema.ts';
 export const DEFAULT_SETTINGS: Settings = {
   resumeAgents: true,
   tellWhenNeeded: true,
+  tellWhenFinished: true,
   sidebarWidth: SIDEBAR.usual,
   askFocus: true,
   untouchedAfter: UNTOUCHED_AFTER_DEFAULT,
@@ -21,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const RESUME_AGENTS = 'resume-agents';
 const TELL_WHEN_NEEDED = 'tell-when-needed';
+const TELL_WHEN_FINISHED = 'tell-when-finished';
 const WINDOW_BOUNDS = 'window-bounds';
 const SIDEBAR_WIDTH = 'sidebar-width';
 const ASK_FOCUS = 'ask-focus';
@@ -31,11 +33,14 @@ export async function loadSettings(db: Database): Promise<Settings> {
   const kept = new Map(rows.map((row) => [row.key, row.value]));
   const resume = kept.get(RESUME_AGENTS);
   const tell = kept.get(TELL_WHEN_NEEDED);
+  const tellFinished = kept.get(TELL_WHEN_FINISHED);
   const width = kept.get(SIDEBAR_WIDTH);
   const ask = kept.get(ASK_FOCUS);
   return {
     resumeAgents: resume === undefined ? DEFAULT_SETTINGS.resumeAgents : resume !== 'off',
     tellWhenNeeded: tell === undefined ? DEFAULT_SETTINGS.tellWhenNeeded : tell !== 'off',
+    tellWhenFinished:
+      tellFinished === undefined ? DEFAULT_SETTINGS.tellWhenFinished : tellFinished !== 'off',
     // Whatever was written, the sidebar gets a width it can have.
     sidebarWidth:
       width === undefined ? DEFAULT_SETTINGS.sidebarWidth : fitSidebarWidth(Number(width)),
@@ -53,6 +58,7 @@ export async function saveSettings(db: Database, next: Settings): Promise<void> 
   await db.batch([
     keep(RESUME_AGENTS, next.resumeAgents ? 'on' : 'off'),
     keep(TELL_WHEN_NEEDED, next.tellWhenNeeded ? 'on' : 'off'),
+    keep(TELL_WHEN_FINISHED, next.tellWhenFinished ? 'on' : 'off'),
     keep(SIDEBAR_WIDTH, String(next.sidebarWidth)),
     keep(ASK_FOCUS, next.askFocus ? 'on' : 'off'),
     keep(UNTOUCHED_AFTER, next.untouchedAfter),

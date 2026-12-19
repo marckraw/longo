@@ -1,5 +1,6 @@
-// Which sessions are waiting on you, and what to say about each when you are
-// in another app. Pure, so the rules can be tested without a window or a Dock.
+// Which sessions are waiting on you, which have finished, and what to say about
+// each when you are in another app. Pure, so the rules can be tested without a
+// window or a Dock.
 
 import { sessionName } from './session-labels.ts';
 import { STOPPED_MESSAGE } from './session-state.ts';
@@ -71,6 +72,65 @@ export function noLongerWaiting(
   );
 }
 
+/** What a notification says of a session whose agent has finished. */
+export const FINISHED_WORDS = 'Done';
+
+/** A session whose agent has finished its turn, with nothing left running behind it. */
+export interface Finished {
+  id: SessionId;
+  name: string;
+  /** Its group's name, or null */
+  group: string | null;
+  /** When it finished, in ms. It tells the end of one turn from the end of the next. */
+  at: number;
+}
+
+/** The sessions whose agent has finished a turn and wants nothing, in the order given. */
+export function finishedSessions(
+  sessions: ReadonlyArray<SessionInfo>,
+  groups: ReadonlyArray<Group>,
+  statuses: Readonly<Record<SessionId, SessionStatus>>,
+): Array<Finished> {
+  return sessions.flatMap((session): Array<Finished> => {
+    const status = statuses[session.id];
+    // An agent that has not worked since it started is ready, not finished.
+    if (!status?.agent || status.state !== 'done' || status.workedAt === 0) {
+      return [];
+    }
+    return [
+      {
+        id: session.id,
+        name: sessionName(session, status),
+        group: groups.find((group) => group.id === session.groupId)?.name ?? null,
+        at: status.since,
+      },
+    ];
+  });
+}
+
+/** The sessions that have finished since the last look: the ones worth a notification. */
+export function newlyFinished(
+  before: ReadonlyArray<Finished>,
+  now: ReadonlyArray<Finished>,
+): Array<Finished> {
+  return now.filter(
+    (finished) =>
+      !before.some((earlier) => earlier.id === finished.id && earlier.at === finished.at),
+  );
+}
+
+/** The sessions whose "Done" is out of date: they went back to work, finished again, or are gone. */
+export function noLongerFinished(
+  before: ReadonlyArray<Finished>,
+  now: ReadonlyArray<Finished>,
+): Array<SessionId> {
+  return before.flatMap((earlier) =>
+    now.some((finished) => finished.id === earlier.id && finished.at === earlier.at)
+      ? []
+      : [earlier.id],
+  );
+}
+
 export interface NotificationWords {
   title: string;
   /** The line under the title, or '' for a session with no group */
@@ -81,4 +141,9 @@ export interface NotificationWords {
 /** The session's name, its group, and what its row says. */
 export function notificationWords(waiting: Waiting): NotificationWords {
   return { title: waiting.name, subtitle: waiting.group ?? '', body: waiting.says };
+}
+
+/** The session's name, its group, and that it is done. */
+export function finishedWords(finished: Finished): NotificationWords {
+  return { title: finished.name, subtitle: finished.group ?? '', body: FINISHED_WORDS };
 }

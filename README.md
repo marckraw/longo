@@ -161,12 +161,22 @@ The Dock icon carries the number of sessions that want you: an agent asking some
 or a turn that failed. When one starts to want you while the app is not in front, macOS
 shows a notification with the session's name, its group, and what its row says. Clicking
 it brings the window forward on that session. The notification is taken back when the
-session no longer wants you. Notifications can be switched off in Settings; the number on
-the Dock stays.
+session no longer wants you.
 
-The window works out which sessions are waiting (`src/shared/attention.ts`) and the main
-process decides what to show (`src/main/attention.ts`). A QA run shows nothing on the Mac
-it runs on: the app keeps what it would have shown, and the run reads that.
+An agent that finishes its turn while the app is not in front is told the same way, with
+"Done" for what its row says. Finished means done with nothing left running: a turn that
+leaves a command or an agent of its own behind is in the background, and is told when
+that has ended too. An agent that has not worked since it started has finished nothing.
+A "Done" notification is taken back when the session goes back to work, and all of them
+when the window comes to the front, where the sidebar says it. Finishing does not add to
+the number on the Dock.
+
+Each of the two has a switch in Settings; the number on the Dock stays either way.
+
+The window works out which sessions are waiting and which have finished
+(`src/shared/attention.ts`) and the main process decides what to show
+(`src/main/attention.ts`). A QA run shows nothing on the Mac it runs on: the app keeps
+what it would have shown, and the run reads that.
 
 ## Jump to a session
 
@@ -450,8 +460,7 @@ sessions themselves come back. An update you ignore is installed the next time y
 - Resuming any agent but Claude Code and Codex, or with the options it was started with.
 - An exact record of what was typed, for the command a restored session is offered. It
   would need the app to hook into the shell.
-- Settings holds one setting. The terminal's font size is not one yet.
-- A notification when an agent simply finishes. Only needing you and failing send one.
+- The terminal's font size is not a setting yet.
 - Closing a shell that is running something, such as a dev server, does not ask first.
 - The terminal's 16 colours are a first pass, not designed.
 - An app icon. The build uses Electron's default one.
