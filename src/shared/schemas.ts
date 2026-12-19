@@ -304,6 +304,8 @@ export const attentionSchema = z.object({
 
 export const terminalSizeOrNullSchema = terminalSizeSchema.nullable();
 export const sessionIdSchema = z.string();
+/** How much a terminal has taken in, in characters */
+export const takenInSchema = z.number().int().nonnegative();
 export const sessionIdOrNullSchema = z.string().nullable();
 /** A name for a session as typed, or null to go back to the automatic name */
 export const sessionNameInputSchema = z.string().max(200).nullable();

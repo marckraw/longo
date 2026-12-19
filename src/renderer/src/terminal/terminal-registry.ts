@@ -54,6 +54,8 @@ interface Entry {
   webgl: WebglAddon | null;
   /** When it was last put on screen, counted in showings */
   shownAt: number;
+  /** How much it has taken in since that was last said, in characters */
+  takenIn: number;
 }
 
 /** A link the pointer is on: where it goes, and where in the window the pointer met it. */
@@ -65,6 +67,8 @@ export interface PointedLink {
 
 export interface TerminalHooks {
   write: (id: SessionId, data: string) => void;
+  /** The terminal has taken in this much more of what its session printed, in characters */
+  wrote: (id: SessionId, count: number) => void;
   resize: (id: SessionId, cols: number, rows: number) => void;
   signal: (id: SessionId, signal: SessionSignal) => void;
   /** The pointer is on a link in this session's terminal, or has left it */
@@ -81,6 +85,11 @@ const LINE_HEIGHT = 1.6;
 const OUTPUT_SIGNAL_MS = 250;
 /** How long output has to pause before the screen is read. */
 const SCREEN_CHECK_MS = 120;
+/**
+ * How much a terminal takes in before it says so. The shell is held back by
+ * what it is ahead, so this has to be well under what it may be ahead.
+ */
+const TAKEN_IN_SAID = 50_000;
 /** How many lines above the screen are saved for a restart. */
 const SAVED_SCROLLBACK = 5000;
 /**
@@ -185,6 +194,7 @@ function create(id: SessionId): Entry {
     screenCheck: null,
     webgl: null,
     shownAt: 0,
+    takenIn: 0,
   };
   entries.set(id, entry);
 
@@ -340,7 +350,14 @@ export function writeToTerminal(id: SessionId, data: string): void {
     return;
   }
   entry.changed = true;
-  entry.terminal.write(data, () => readScreenSoon(id, entry));
+  entry.terminal.write(data, () => {
+    readScreenSoon(id, entry);
+    entry.takenIn += data.length;
+    if (entry.takenIn >= TAKEN_IN_SAID) {
+      hooks?.wrote(id, entry.takenIn);
+      entry.takenIn = 0;
+    }
+  });
   const now = Date.now();
   if (now - entry.lastOutputSignal >= OUTPUT_SIGNAL_MS) {
     entry.lastOutputSignal = now;

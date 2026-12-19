@@ -32,6 +32,7 @@ import {
   sessionIdOrNullSchema,
   splitsSchema,
   sessionIdSchema,
+  takenInSchema,
   waitingListSchema,
   sessionNameInputSchema,
   sessionIdsSchema,
@@ -164,6 +165,9 @@ export function registerIpc(parts: IpcParts): void {
   });
   ipcMain.on(channels.sessionWrite, (_event, id: unknown, data: unknown) => {
     sessions.write(sessionIdSchema.parse(id), textSchema.parse(data));
+  });
+  ipcMain.on(channels.sessionWrote, (_event, id: unknown, count: unknown) => {
+    sessions.wrote(sessionIdSchema.parse(id), takenInSchema.parse(count));
   });
   ipcMain.on(channels.sessionResize, (_event, id: unknown, size: unknown) => {
     sessions.resize(sessionIdSchema.parse(id), terminalSizeSchema.parse(size));

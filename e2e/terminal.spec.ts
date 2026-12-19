@@ -73,3 +73,48 @@ test('a terminal is drawn with WebGL however many sessions have been shown', asy
     await app.close();
   }
 });
+
+test('shells that print without end are held to the pace of the window, and nothing is lost', async () => {
+  test.setTimeout(120_000);
+  const { app, page } = await launch();
+  const errors: Array<string> = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const flood = `yes ${'flood-'.repeat(12)}`;
+  try {
+    // One alone the window keeps up with. Three at once it does not.
+    for (const count of [2, 3]) {
+      await page.getByRole('button', { name: 'New session' }).click();
+      await expect(page.locator('[data-session-row]')).toHaveCount(count);
+    }
+    const ids = await sessionIds(page);
+    for (const id of ids) {
+      await page.locator(`[data-session-row="${id}"]`).click();
+      await expect.poll(() => terminalText(page, id)).not.toBe('');
+      await page.locator('[data-terminal-host]').click();
+      await page.keyboard.type(flood);
+      await page.keyboard.press('Enter');
+    }
+    await page.waitForTimeout(6000);
+
+    // The one on screen stops when it is told to, not after all that was waiting has gone by.
+    const shown = await selectedSessionId(page);
+    await page.keyboard.press('Control+c');
+    await page.keyboard.type('echo back-$((6*7))-again');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() => terminalText(page, shown), { timeout: 3000, intervals: [100] })
+      .toContain('back-42-again\n');
+
+    // And a flood with an end is shown to its end, while the other two go on.
+    await page.keyboard.type(`${flood} | head -c 40000000; echo all-$((6*7))-shown`);
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() => terminalText(page, shown), { timeout: 60_000 })
+      .toContain('all-42-shown\n');
+
+    // A terminal sent more than it can hold waiting throws the rest away, and says so.
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});

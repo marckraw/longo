@@ -2,6 +2,10 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.9.3
+
+- **Sessions that print without end no longer pile up in the window.** One session flooding its terminal was always fine. With three at once the shells printed faster than the window could take in: within seconds a gigabyte was waiting there, the terminals threw most of it away, and Control C took two seconds to be heard. A shell is now held back once it is a million characters ahead of its terminal, the way a pipe holds back a program that writes faster than the other end reads. Nothing is lost, the window's memory stays where it was, and Control C answers at once.
+
 ## 0.9.2
 
 - **A terminal stays fast however many sessions you have been in.** A window can draw 16 terminals the fast way, with WebGL. Once you had been in more sessions than that, the ones you opened first were drawn with a much slower fallback for as long as they lived, without saying so. In a busy one, such as an agent redrawing its screen many times a second, that took about five times the processor time. Terminals that are off screen now give their place up and take one again when you go back to them, so every terminal you look at is drawn the fast way.
