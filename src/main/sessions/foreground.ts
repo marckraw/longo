@@ -118,13 +118,36 @@ export function parseWorkingFolders(output: string): Map<number, string> {
   return folders;
 }
 
-export async function readProcessTable(): Promise<Map<number, ProcessRow>> {
-  // Two readings, because each column that can hold spaces has to come last.
-  const [whole, started] = await Promise.all([
-    run('ps', ['-ax', '-o', 'pid=,tpgid=,command=']),
-    run('ps', ['-ax', '-o', 'pid=,comm=']),
-  ]);
-  return parseProcessTable(whole.stdout, parseExecutables(started.stdout));
+/**
+ * Which processes ps is asked about: the ones on the sessions' terminals, which
+ * are each shell and all it runs. Asked about every process on the machine, ps
+ * takes ten times as long, and asked about a list of process ids, forty times.
+ * Where a terminal's name is not known, it has to be every process.
+ */
+export function onTerminals(terminals: ReadonlyArray<string | null>): Array<string> {
+  const known = terminals.flatMap((terminal) => (terminal === null ? [] : [terminal]));
+  return known.length === terminals.length ? ['-t', known.join(',')] : ['-ax'];
+}
+
+/** The processes on these terminals. `terminals` holds one for each session, or null where it is not known. */
+export async function readProcessTable(
+  terminals: ReadonlyArray<string | null>,
+): Promise<Map<number, ProcessRow>> {
+  if (terminals.length === 0) {
+    return new Map();
+  }
+  const where = onTerminals(terminals);
+  try {
+    // Two readings, because each column that can hold spaces has to come last.
+    const [whole, started] = await Promise.all([
+      run('ps', ['-o', 'pid=,tpgid=,command=', ...where]),
+      run('ps', ['-o', 'pid=,comm=', ...where]),
+    ]);
+    return parseProcessTable(whole.stdout, parseExecutables(started.stdout));
+  } catch {
+    // ps exits with an error when nothing is on these terminals any more; the next poll catches up.
+    return new Map();
+  }
 }
 
 /** Reads `ps -o pid=,lstart=` output into when each process started, in ms. */
@@ -140,21 +163,48 @@ export function parseStartTimes(output: string): Map<number, number> {
   return times;
 }
 
-/** When each of these processes started. One that has gone is left out. */
-export async function readStartTimes(pids: ReadonlyArray<number>): Promise<Map<number, number>> {
-  if (pids.length === 0) {
+/** When each process on these terminals started. */
+export async function readStartTimes(
+  terminals: ReadonlyArray<string | null>,
+): Promise<Map<number, number>> {
+  if (terminals.length === 0) {
     return new Map();
   }
   try {
-    const { stdout } = await run('ps', ['-o', 'pid=,lstart=', '-p', pids.join(',')], {
+    const { stdout } = await run('ps', ['-o', 'pid=,lstart=', ...onTerminals(terminals)], {
       // The date is read back by its English names.
       env: { ...process.env, LC_ALL: 'C' },
     });
     return parseStartTimes(stdout);
   } catch {
-    // ps exits with an error when none of them is there any more.
+    // ps exits with an error when nothing is on these terminals any more.
     return new Map();
   }
+}
+
+/** What is known about a session when it is asked whether its folder has to be read again. */
+export interface FolderLook {
+  /** The session's shell */
+  shellPid: number;
+  /** The process in the foreground now, or null if that is not known */
+  leaderPid: number | null;
+  /** The same at the last check, or null before the first */
+  lastLeaderPid: number | null;
+  /** True if the session printed something or was typed into since the last check */
+  stirred: boolean;
+}
+
+/**
+ * Whether the folder a session's shell is in may have changed since the last
+ * check. Reading it costs a run of lsof, far more than the rest of a check, so
+ * it is only read when it may have. A shell changes folder only while it runs
+ * something itself: at its prompt, where it is then typed into and prints, or
+ * between two programs it starts. While one program stays in the foreground,
+ * however much that program prints, the shell is where it was.
+ */
+export function folderMayHaveChanged(look: FolderLook): boolean {
+  const { shellPid, leaderPid, lastLeaderPid, stirred } = look;
+  return leaderPid !== lastLeaderPid || (leaderPid === shellPid && stirred);
 }
 
 export async function readWorkingFolders(pids: Array<number>): Promise<Map<number, string>> {
@@ -164,9 +214,11 @@ export async function readWorkingFolders(pids: Array<number>): Promise<Map<numbe
   try {
     const { stdout } = await run('lsof', ['-a', '-d', 'cwd', '-p', pids.join(','), '-Fpn']);
     return parseWorkingFolders(stdout);
-  } catch {
-    // lsof exits with an error when one of the processes has gone; the next poll catches up.
-    return new Map();
+  } catch (error) {
+    // lsof exits with an error when one of the processes has gone, and still says where the others are.
+    const said =
+      typeof error === 'object' && error !== null && 'stdout' in error ? error.stdout : '';
+    return parseWorkingFolders(typeof said === 'string' ? said : '');
   }
 }
 

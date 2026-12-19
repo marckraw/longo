@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  folderMayHaveChanged,
   foregroundOf,
   foregroundProcessOf,
+  onTerminals,
   parseExecutables,
   parseProcessTable,
   parseStartTimes,
@@ -101,5 +103,49 @@ describe('when processes started', () => {
     expect(times.get(86_472)).toBe(new Date(2026, 11, 14, 13, 19, 36).getTime());
     expect(times.get(501)).toBe(new Date(2026, 11, 4, 9, 5, 0).getTime());
     expect(times.size).toBe(2);
+  });
+});
+
+describe('which processes ps is asked about', () => {
+  it("asks about the sessions' terminals, all at once", () => {
+    expect(onTerminals(['/dev/ttys004', '/dev/ttys011'])).toEqual([
+      '-t',
+      '/dev/ttys004,/dev/ttys011',
+    ]);
+  });
+
+  it('asks about every process where one terminal is not known', () => {
+    expect(onTerminals(['/dev/ttys004', null])).toEqual(['-ax']);
+  });
+});
+
+describe('whether a folder has to be read again', () => {
+  const shell = { shellPid: 700, leaderPid: 700, lastLeaderPid: 700, stirred: false };
+
+  it('is not read for a shell that sits at its prompt and nothing happens', () => {
+    expect(folderMayHaveChanged(shell)).toBe(false);
+  });
+
+  it('is read once something was typed or printed at the prompt, such as cd', () => {
+    expect(folderMayHaveChanged({ ...shell, stirred: true })).toBe(true);
+  });
+
+  it('is not read while one program stays in the foreground, however much it prints', () => {
+    const agent = { shellPid: 700, leaderPid: 901, lastLeaderPid: 901 };
+    expect(folderMayHaveChanged({ ...agent, stirred: true })).toBe(false);
+    expect(folderMayHaveChanged({ ...agent, stirred: false })).toBe(false);
+  });
+
+  it('is read when another program is in the foreground than last time', () => {
+    // "cd there && claude": the shell moved before it started the program.
+    expect(folderMayHaveChanged({ ...shell, leaderPid: 901 })).toBe(true);
+    // One program after another: the shell ran in between.
+    expect(folderMayHaveChanged({ ...shell, leaderPid: 902, lastLeaderPid: 901 })).toBe(true);
+    // And back at the prompt.
+    expect(folderMayHaveChanged({ ...shell, lastLeaderPid: 901 })).toBe(true);
+  });
+
+  it('is read on the first check', () => {
+    expect(folderMayHaveChanged({ ...shell, lastLeaderPid: null })).toBe(true);
   });
 });

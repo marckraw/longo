@@ -17,6 +17,7 @@ import { log } from '../logger.ts';
 import { readRunningCopy } from './claude-conversations.ts';
 import { codexConversations, namedConversation, readCodexThreads } from './codex-conversations.ts';
 import {
+  folderMayHaveChanged,
   foregroundProcessOf,
   readProcessTable,
   readStartTimes,
@@ -48,6 +49,10 @@ interface LiveSession {
   pty: IPty;
   /** The foreground program found on the last check, shown only once it has stayed */
   lastSeenForeground: string;
+  /** The process that was in the foreground on the last check, or null before the first */
+  leaderPid: number | null;
+  /** True if it printed something or was typed into since the last check */
+  stirred: boolean;
   /** Output waiting to be sent to the window in one message */
   pending: string;
   flushTimer: NodeJS.Timeout | null;
@@ -120,6 +125,11 @@ export interface SessionManager {
 }
 
 const POLL_MS = 1500;
+/**
+ * How often every session's folder is read whether or not it can have changed.
+ * A folder can be renamed under a shell that does nothing.
+ */
+const FOLDERS_ANYWAY_MS = 30_000;
 /** Output is gathered for this long before it is sent, so a busy program does not flood the window. */
 const FLUSH_MS = 6;
 /** How long a shell gets to exit on its own when the app quits. */
@@ -154,6 +164,14 @@ function isFile(path: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * The terminal a shell is on, as ps names it, or null if that is not known.
+ * node-pty knows it but does not say so in its types.
+ */
+function terminalOf(pty: IPty): string | null {
+  return 'ptsName' in pty && typeof pty.ptsName === 'string' ? pty.ptsName : null;
 }
 
 /** The environment a session's shell starts with. */
@@ -271,12 +289,15 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       agentSeen: false,
       pty,
       lastSeenForeground: shellName,
+      leaderPid: null,
+      stirred: false,
       pending: '',
       flushTimer: null,
     };
     sessions.set(session.info.id, session);
 
     pty.onData((data) => {
+      session.stirred = true;
       session.pending += data;
       session.flushTimer ??= setTimeout(() => flush(session), FLUSH_MS);
     });
@@ -312,7 +333,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       codexHeld = new Map();
       return;
     }
-    const starts = await readStartTimes(codexes.map(({ leader }) => leader.pid));
+    const starts = await readStartTimes(codexes.map(({ session }) => terminalOf(session.pty)));
     const running = codexes.flatMap(({ session, leader, folder }) => {
       const startedAt = starts.get(leader.pid);
       const named = namedConversation(leader.commandLine);
@@ -354,14 +375,39 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     return session.running;
   };
 
+  /** When every session's folder was last read. */
+  let foldersReadAt = 0;
+
   const poll = async (): Promise<void> => {
     if (sessions.size === 0) {
       return;
     }
     const live = [...sessions.values()];
-    const pids = live.map((session) => session.pty.pid);
-    const [table, folders] = await Promise.all([readProcessTable(), readWorkingFolders(pids)]);
+    // Noted before anything is read, so what a session prints meanwhile counts for the next check.
+    const stirred = live.map((session) => {
+      const was = session.stirred;
+      session.stirred = false;
+      return was;
+    });
+    const table = await readProcessTable(live.map((session) => terminalOf(session.pty)));
     const leaders = live.map((session) => foregroundProcessOf(session.pty.pid, table));
+    const everyFolder = Date.now() - foldersReadAt >= FOLDERS_ANYWAY_MS;
+    if (everyFolder) {
+      foldersReadAt = Date.now();
+    }
+    const folders = await readWorkingFolders(
+      live.flatMap((session, index) =>
+        everyFolder ||
+        folderMayHaveChanged({
+          shellPid: session.pty.pid,
+          leaderPid: leaders[index]?.pid ?? null,
+          lastLeaderPid: session.leaderPid,
+          stirred: stirred[index] ?? false,
+        })
+          ? [session.pty.pid]
+          : [],
+      ),
+    );
     // What each session's agent is working on, and what it says it is doing,
     // read from the agent's own records.
     const conversations = await Promise.all(
@@ -395,6 +441,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
         session.info.shellName,
       );
       session.lastSeenForeground = seenNow;
+      session.leaderPid = leader?.pid ?? null;
       const cwd = folders.get(session.pty.pid) ?? session.info.cwd;
       const found = conversations[index] ?? { agent: false, conversation: null, activity: null };
       // An agent the app resumes: Claude Code, by its own record, or Codex.
@@ -438,8 +485,18 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     }
   };
 
+  /** True while a check is going on. One that takes long is not joined by the next. */
+  let polling = false;
   const timer = setInterval(() => {
-    poll().catch((error: unknown) => log.warn('Could not read what sessions are running', error));
+    if (polling) {
+      return;
+    }
+    polling = true;
+    poll()
+      .catch((error: unknown) => log.warn('Could not read what sessions are running', error))
+      .finally(() => {
+        polling = false;
+      });
   }, POLL_MS);
   timer.unref();
 
@@ -504,6 +561,7 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       if (session.offered !== null && ANSWERS_AN_OFFER.some((key) => data.includes(key))) {
         session.offered = null;
       }
+      session.stirred = true;
       session.pty.write(data);
     },
 
