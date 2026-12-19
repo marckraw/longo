@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- longo.'s icon: a terminal's prompt, with the dot of the name where the cursor would be.
+       The plate is the one macOS gives an app: 824 wide in a canvas of 1024, with the
+       corner macOS draws, which is rounder at its ends than a plain rounded corner.
+       `pnpm icon` turns this file into icon.icns. -->
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10" />
+      <feOffset dy="10" />
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.3" />
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+  <path filter="url(#shadow)" fill="#2A2E37" d="M383.41 100L640.59 100C722.19 100 763 100 806.92 113.89C854.88 131.34 892.66 169.12 910.11 217.08C924 261 924 301.81 924 383.41L924 640.59C924 722.19 924 763 910.11 806.92C892.66 854.88 854.88 892.66 806.92 910.11C763 924 722.19 924 640.59 924L383.41 924C301.81 924 261 924 217.08 910.11C169.12 892.66 131.34 854.88 113.89 806.92C100 763 100 722.19 100 640.59L100 383.41C100 301.81 100 261 113.89 217.08C131.34 169.12 169.12 131.34 217.08 113.89C261 100 301.81 100 383.41 100Z" />
+  <path fill="#131519" d="M379.19 108L644.81 108C722.9 108 761.94 108 803.97 121.29C849.86 137.99 886.01 174.14 902.71 220.03C916 262.06 916 301.1 916 379.19L916 644.81C916 722.9 916 761.94 902.71 803.97C886.01 849.86 849.86 886.01 803.97 902.71C761.94 916 722.9 916 644.81 916L379.19 916C301.1 916 262.06 916 220.03 902.71C174.14 886.01 137.99 849.86 121.29 803.97C108 761.94 108 722.9 108 644.81L108 379.19C108 301.1 108 262.06 121.29 220.03C137.99 174.14 174.14 137.99 220.03 121.29C262.06 108 301.1 108 379.19 108Z" />
+  <path d="M355 352 L515 512 L355 672" fill="none" stroke="#E9EBEE" stroke-width="76" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="648" cy="646" r="64" fill="#6AA7FF" />
+</svg>

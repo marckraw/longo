@@ -25,6 +25,8 @@ npmRebuild: false
 
 mac:
   category: public.app-category.developer-tools
+  # Made from build/icon.svg by `pnpm icon`.
+  icon: build/icon.icns
   target:
     - target: dmg
       arch: [arm64]

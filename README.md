@@ -29,6 +29,7 @@ Other commands:
 | `pnpm qa`          | Build the app and drive it with Playwright, saving screenshots to `e2e/screenshots` |
 | `pnpm test`        | Unit tests only                                                                     |
 | `pnpm tokens`      | Regenerate the Tailwind colours after changing `tokens.json`                        |
+| `pnpm icon`        | Make `build/icon.icns` again after changing `build/icon.svg` (needs `librsvg`)      |
 | `pnpm db:generate` | Write a new database migration after changing `src/main/db/schema.ts`               |
 | `pnpm format`      | Format everything with Prettier                                                     |
 
@@ -463,6 +464,5 @@ sessions themselves come back. An update you ignore is installed the next time y
 - The terminal's font size is not a setting yet.
 - Closing a shell that is running something, such as a dev server, does not ask first.
 - The terminal's 16 colours are a first pass, not designed.
-- An app icon. The build uses Electron's default one.
 - Focus shows only inside the window. There is no menu bar item for it.
 - Tags cannot be renamed or merged, and a session cannot have one.
