@@ -47,6 +47,13 @@ interface Entry {
   titleChanged: boolean;
   /** The pending look at the screen, if output has arrived since the last one */
   screenCheck: ReturnType<typeof setTimeout> | null;
+  /**
+   * What draws it with WebGL, while it holds one of the window's few contexts.
+   * Without one xterm draws it with its own renderer, which is several times slower.
+   */
+  webgl: WebglAddon | null;
+  /** When it was last put on screen, counted in showings */
+  shownAt: number;
 }
 
 /** A link the pointer is on: where it goes, and where in the window the pointer met it. */
@@ -76,6 +83,14 @@ const OUTPUT_SIGNAL_MS = 250;
 const SCREEN_CHECK_MS = 120;
 /** How many lines above the screen are saved for a restart. */
 const SAVED_SCROLLBACK = 5000;
+/**
+ * How many terminals are drawn with WebGL at once. Chromium gives a window 16
+ * contexts, and when a 17th is asked for it takes the oldest away, whichever
+ * terminal that belongs to and whether or not it is on screen. Staying under
+ * 16, the terminals on screen and the ones you were last in keep theirs, and
+ * one from further back gets a new one when it is shown again.
+ */
+const WEBGL_MOST = 14;
 const RESET = '\u001B[0m';
 const FAINT = '\u001B[2m';
 
@@ -86,6 +101,8 @@ const restoredScreens = new Map<SessionId, RestoredSessions['screens'][number]>(
 let paneSize: { cols: number; rows: number } | null = null;
 let appearance: Appearance = 'dark';
 let hooks: TerminalHooks | null = null;
+/** How many times a terminal has been put on screen: the order they were last shown in. */
+let showings = 0;
 
 export function connectTerminals(connected: TerminalHooks): void {
   hooks = connected;
@@ -166,6 +183,8 @@ function create(id: SessionId): Entry {
     reading: { asking: false, error: '', busy: false },
     titleChanged: false,
     screenCheck: null,
+    webgl: null,
+    shownAt: 0,
   };
   entries.set(id, entry);
 
@@ -330,6 +349,58 @@ export function writeToTerminal(id: SessionId, data: string): void {
 }
 
 /**
+ * Gives a terminal that is on screen a WebGL context if it has none, then takes
+ * the contexts of the terminals that have been off screen longest, until no
+ * more than WEBGL_MOST are held.
+ */
+function drawWithWebgl(entry: Entry): void {
+  if (entry.webgl === null) {
+    try {
+      const webgl = new WebglAddon();
+      webgl.onContextLoss(() => {
+        // xterm goes on with its slower renderer, until the terminal is shown again.
+        webgl.dispose();
+        if (entry.webgl === webgl) {
+          entry.webgl = null;
+        }
+      });
+      entry.terminal.loadAddon(webgl);
+      entry.webgl = webgl;
+    } catch {
+      // No WebGL here: xterm falls back to its slower renderer on its own.
+    }
+  }
+  const drawn = [...entries.values()].filter((each) => each.webgl !== null);
+  const offScreen = drawn
+    .filter((each) => !each.element.isConnected)
+    .toSorted((a, b) => a.shownAt - b.shownAt);
+  for (const each of offScreen.slice(0, Math.max(0, drawn.length - WEBGL_MOST))) {
+    releaseWebgl(each);
+  }
+}
+
+/**
+ * Gives a terminal's WebGL context back to the window, now. Disposing of what
+ * draws with it is not enough: the context then waits for the garbage
+ * collector, and until that comes it still counts as one of the window's 16.
+ */
+function releaseWebgl(entry: Entry): void {
+  const { webgl } = entry;
+  if (webgl === null) {
+    return;
+  }
+  // Asking a canvas for the kind of context it already has gives that context.
+  const contexts = [...entry.element.querySelectorAll('canvas')].map((canvas) =>
+    canvas.getContext('webgl2'),
+  );
+  entry.webgl = null;
+  webgl.dispose();
+  for (const context of contexts) {
+    context?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+}
+
+/**
  * Puts a session's terminal into a pane, sized to it. With `takeKeys` it is
  * ready for typing; the pane you are not in is shown without taking the keys.
  */
@@ -339,14 +410,10 @@ export function showTerminal(id: SessionId, host: HTMLElement, takeKeys: boolean
   if (!entry.opened) {
     entry.terminal.open(entry.element);
     entry.opened = true;
-    try {
-      const webgl = new WebglAddon();
-      webgl.onContextLoss(() => webgl.dispose());
-      entry.terminal.loadAddon(webgl);
-    } catch {
-      // No WebGL here: xterm falls back to its slower renderer on its own.
-    }
   }
+  showings += 1;
+  entry.shownAt = showings;
+  drawWithWebgl(entry);
   fitToPane(id, entry);
   if (takeKeys) {
     entry.terminal.focus();
@@ -467,6 +534,7 @@ export function keepOnlyTerminals(ids: ReadonlyArray<SessionId>): void {
     if (entry.screenCheck !== null) {
       clearTimeout(entry.screenCheck);
     }
+    releaseWebgl(entry);
     entry.terminal.dispose();
     entry.element.remove();
     entries.delete(id);

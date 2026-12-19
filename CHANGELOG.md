@@ -2,6 +2,10 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.9.2
+
+- **A terminal stays fast however many sessions you have been in.** A window can draw 16 terminals the fast way, with WebGL. Once you had been in more sessions than that, the ones you opened first were drawn with a much slower fallback for as long as they lived, without saying so. In a busy one, such as an agent redrawing its screen many times a second, that took about five times the processor time. Terminals that are off screen now give their place up and take one again when you go back to them, so every terminal you look at is drawn the fast way.
+
 ## 0.9.1
 
 - **Return starts the focus after you make a category.** In the focus dialog, typing a new category's name and pressing Return left the keyboard on the dialog itself, where a second Return did nothing: you had to click Start, or click back into the name. The keys now go back to the end of the name, so Return starts the focus and typing adds to the name. Esc in the category's field does the same.
