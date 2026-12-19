@@ -5,6 +5,7 @@ What each release brings. A release's notes are its section here, `## <version>`
 ## 0.9.3
 
 - **Sessions that print without end no longer pile up in the window.** One session flooding its terminal was always fine. With three at once the shells printed faster than the window could take in: within seconds a gigabyte was waiting there, the terminals threw most of it away, and Control C took two seconds to be heard. A shell is now held back once it is a million characters ahead of its terminal, the way a pipe holds back a program that writes faster than the other end reads. Nothing is lost, the window's memory stays where it was, and Control C answers at once.
+- **Saving what your sessions show no longer makes the window stutter.** Every half minute longo. writes down what each session shows that is new, so that little is lost if the app dies. It wrote them all down in one go, and with five sessions that each had a long history above the screen, the window stood still for about 175 ms every time: long enough to feel while you type. It now writes down one session at a time, each when the window has a moment, and the longest pause is about 40 ms.
 
 ## 0.9.2
 
