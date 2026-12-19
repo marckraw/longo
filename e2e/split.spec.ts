@@ -203,12 +203,15 @@ test('a split shows a new session with this one, shows one pane or both, and end
     expect(wide.w).toBeGreaterThan(2 * narrow.w);
     // Well under what each pane needs for two to be shown at all.
     expect(narrow.w).toBeLessThan(672 * 0.7);
-    // Its shell is told how wide it now is.
+    // Its shell is told how wide it now is. That is a few frames after the line
+    // is let go, so a shell asked before then still says the width it had.
     await menu(app, 'pane-right');
     await expect(pane(page, 'second').locator('.xterm-helper-textarea')).toBeFocused();
-    await page.keyboard.type('echo cols-$(tput cols)');
-    await page.keyboard.press('Enter');
-    await expect.poll(() => terminalText(page, second)).toContain('cols-50');
+    await expect(async () => {
+      await page.keyboard.type('echo cols-$(tput cols)');
+      await page.keyboard.press('Enter');
+      await expect.poll(() => terminalText(page, second), { timeout: 1500 }).toContain('cols-50');
+    }).toPass({ timeout: 10_000 });
     await shot(page, 'split-two-thirds');
     // The other way, the left pane is the one left with 50 columns.
     await line(page).hover();
