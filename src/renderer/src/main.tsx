@@ -65,6 +65,7 @@ async function start(): Promise<void> {
 
   connectTerminals({
     write: (id, data) => window.api.sessions.write(id, data),
+    wrote: (id, count) => window.api.sessions.wrote(id, count),
     resize: (id, cols, rows) => window.api.sessions.resize(id, { cols, rows }),
     signal: (id, signal) => store.getState().signal(id, signal),
     pointAt: (id, link) => {

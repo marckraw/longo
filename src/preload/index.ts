@@ -82,6 +82,9 @@ const api: AppApi = {
       listen(channels.sessionData, (id, data) => {
         listener(textSchema.parse(id), textSchema.parse(data));
       }),
+    wrote: (id, count) => {
+      ipcRenderer.send(channels.sessionWrote, id, count);
+    },
     restored: () => ask(restoredSessionsSchema, channels.sessionRestored),
     saveScreens: (screens) => tell(channels.sessionSaveScreens, screens),
     noteSelected: (id) => {

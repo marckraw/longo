@@ -82,6 +82,12 @@ export interface AppApi {
     resize: (id: SessionId, size: TerminalSize) => void;
     onData: (listener: (id: SessionId, data: string) => void) => Unsubscribe;
     /**
+     * Says how much of what a session printed its terminal has taken in since
+     * this was last said, in characters. A shell that prints faster than that
+     * is held back until the terminal has caught up.
+     */
+    wrote: (id: SessionId, count: number) => void;
+    /**
      * What was kept of the sessions that came back from before a restart: what
      * their terminals showed, and which one was on screen. It answers once, when
      * the window opens; asked again it has nothing.
@@ -190,6 +196,7 @@ export const channels = {
   sessionWrite: 'session:write',
   sessionResize: 'session:resize',
   sessionData: 'session:data',
+  sessionWrote: 'session:wrote',
   sessionRestored: 'session:restored',
   sessionSaveScreens: 'session:save-screens',
   sessionSelected: 'session:selected',

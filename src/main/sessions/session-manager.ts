@@ -55,6 +55,10 @@ interface LiveSession {
   stirred: boolean;
   /** Output waiting to be sent to the window in one message */
   pending: string;
+  /** How much it has sent to the window that the terminal there has not taken in yet, in characters */
+  ahead: number;
+  /** True while its shell is held back because the window is that far behind */
+  heldBack: boolean;
   flushTimer: NodeJS.Timeout | null;
 }
 
@@ -100,6 +104,8 @@ export interface SessionManager {
   attach: () => void;
   close: (id: SessionId) => void;
   write: (id: SessionId, data: string) => void;
+  /** The window's terminal has taken in `count` more characters of what a session printed */
+  wrote: (id: SessionId, count: number) => void;
   resize: (id: SessionId, size: TerminalSize) => void;
   /** Puts a session in a group, or in none */
   move: (id: SessionId, groupId: GroupId | null) => void;
@@ -132,6 +138,18 @@ const POLL_MS = 1500;
 const FOLDERS_ANYWAY_MS = 30_000;
 /** Output is gathered for this long before it is sent, so a busy program does not flood the window. */
 const FLUSH_MS = 6;
+/**
+ * How far a shell may get ahead of the window, in characters: what it printed
+ * that the terminal there has not taken in yet. Past this the shell is held
+ * back, as a pipe holds back a program that writes faster than the other end
+ * reads. One session that prints without end never gets this far ahead. Three
+ * at once do: left alone they had a gigabyte waiting in the window within
+ * seconds, most of which the terminals then threw away, and Control C had to
+ * wait its turn behind it.
+ */
+const AHEAD_MOST = 1_000_000;
+/** A shell that is held back goes on once the window is this close behind. */
+const AHEAD_ENOUGH = 250_000;
 /** How long a shell gets to exit on its own when the app quits. */
 const STUBBORN_SHELL_MS = 800;
 const GIVE_UP_MS = 2000;
@@ -206,6 +224,19 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     const data = session.pending;
     session.pending = '';
     events.onData(session.info.id, data);
+    session.ahead += data.length;
+    if (!session.heldBack && session.ahead > AHEAD_MOST) {
+      session.heldBack = true;
+      session.pty.pause();
+    }
+  };
+
+  /** Lets a shell that was held back go on. */
+  const letGo = (session: LiveSession): void => {
+    if (session.heldBack) {
+      session.heldBack = false;
+      session.pty.resume();
+    }
   };
 
   const remove = (id: SessionId): void => {
@@ -292,6 +323,8 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       leaderPid: null,
       stirred: false,
       pending: '',
+      ahead: 0,
+      heldBack: false,
       flushTimer: null,
     };
     sessions.set(session.info.id, session);
@@ -540,6 +573,9 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     attach: () => {
       attached = true;
       for (const session of sessions.values()) {
+        // A window that has just opened has taken in all it was sent: nothing.
+        session.ahead = 0;
+        letGo(session);
         if (session.flushTimer) {
           clearTimeout(session.flushTimer);
         }
@@ -563,6 +599,17 @@ export function createSessionManager(events: SessionEvents): SessionManager {
       }
       session.stirred = true;
       session.pty.write(data);
+    },
+
+    wrote: (id, count) => {
+      const session = sessions.get(id);
+      if (!session) {
+        return;
+      }
+      session.ahead = Math.max(0, session.ahead - count);
+      if (session.ahead < AHEAD_ENOUGH) {
+        letGo(session);
+      }
     },
 
     resize: (id, size) => {
