@@ -45,6 +45,24 @@ test('a new session starts in the folder of the one you are in', async () => {
   }
 });
 
+test('the folder is known when a program was started right after going there', async () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'longo-folder-')));
+  const { app, page } = await launch();
+  try {
+    const first = await selectedSessionId(page);
+    await expect.poll(() => terminalText(page, first)).not.toBe('');
+    // The shell is not seen at its prompt again after it moved: the program is in the way.
+    await run(page, `cd ${folder} && sleep 60`);
+    await expect(row(page, first)).toContainText(`Running in ${folder}`);
+
+    await page.getByRole('button', { name: 'New session' }).click();
+    await expect(rows(page)).toHaveCount(2);
+    await expect(row(page, await selectedSessionId(page))).toContainText(`Idle in ${folder}`);
+  } finally {
+    await app.close();
+  }
+});
+
 test('closing asks first when the agent is in the middle of a turn', async () => {
   const { app, page } = await launch();
   try {

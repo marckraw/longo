@@ -5,6 +5,7 @@ What each release brings. A release's notes are its section here, `## <version>`
 ## 0.9.2
 
 - **A terminal stays fast however many sessions you have been in.** A window can draw 16 terminals the fast way, with WebGL. Once you had been in more sessions than that, the ones you opened first were drawn with a much slower fallback for as long as they lived, without saying so. In a busy one, such as an agent redrawing its screen many times a second, that took about five times the processor time. Terminals that are off screen now give their place up and take one again when you go back to them, so every terminal you look at is drawn the fast way.
+- **Watching your sessions takes about a tenth of the processor time it did.** Every second and a half longo. finds out what each session is running and which folder it is in. To do that it asked macOS about every process on the Mac, twice, and looked up every session's folder: about 8% of one processor core for as long as the app was open, more than all else it does while nothing is printed. It now asks only about the sessions' own terminals, and looks a folder up only when it can have changed: when something happened at a prompt, or another program came to the front. A folder that is renamed from somewhere else now shows within half a minute, where it took a second or two.
 
 ## 0.9.1
 
