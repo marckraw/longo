@@ -92,6 +92,8 @@ const SCREEN_CHECK_MS = 120;
 const TAKEN_IN_SAID = 50_000;
 /** How many lines above the screen are saved for a restart. */
 const SAVED_SCROLLBACK = 5000;
+/** The longest the next terminal's screen waits for the window to have a moment. */
+const SAVE_NEXT_MS = 1000;
 /**
  * How many terminals are drawn with WebGL at once. Chromium gives a window 16
  * contexts, and when a 17th is asked for it takes the oldest away, whichever
@@ -559,30 +561,56 @@ export function keepOnlyTerminals(ids: ReadonlyArray<SessionId>): void {
 }
 
 /**
- * What the terminals show, to be saved for the next restart: every one, or
- * only those that have shown something new since they were last saved.
+ * True if what a terminal shows is to be saved: not while its saved screen is
+ * still being put back, and not while it is left as it came back.
  */
-export function terminalScreens(which: 'all' | 'changed'): Array<SessionScreen> {
-  const screens: Array<SessionScreen> = [];
-  for (const [id, entry] of entries) {
-    if (entry.held !== null || entry.asRestored || (which === 'changed' && !entry.changed)) {
-      continue;
+function isSaved(entry: Entry): boolean {
+  return entry.held === null && !entry.asRestored;
+}
+
+/** What one terminal shows, to be saved for the next restart. */
+function screenOf(id: SessionId, entry: Entry): SessionScreen {
+  entry.changed = false;
+  return {
+    id,
+    // A full-screen program's screen is its own to redraw, and so are the
+    // modes a program switched on: neither belongs to the shell that comes back.
+    screen: entry.serialize.serialize({
+      scrollback: SAVED_SCROLLBACK,
+      excludeAltBuffer: true,
+      excludeModes: true,
+    }),
+    cols: entry.terminal.cols,
+    rows: entry.terminal.rows,
+  };
+}
+
+/** What every terminal shows, all at once: the app is about to quit and waits for it. */
+export function terminalScreens(): Array<SessionScreen> {
+  return [...entries].flatMap(([id, entry]) => (isSaved(entry) ? [screenOf(id, entry)] : []));
+}
+
+/**
+ * Saves what the terminals show that is new since it was last saved: one
+ * terminal at a time, each when the window has a moment. Writing down a
+ * terminal with all its lines above the screen takes about 35 ms, and the
+ * window does nothing else meanwhile. Five in one go held it up for 175 ms.
+ */
+export function saveChangedScreens(save: (screen: SessionScreen) => void): void {
+  const ids = [...entries].flatMap(([id, entry]) => (entry.changed ? [id] : []));
+  const next = (): void => {
+    const id = ids.shift();
+    const entry = id === undefined ? undefined : entries.get(id);
+    if (id !== undefined && entry?.changed === true && isSaved(entry)) {
+      save(screenOf(id, entry));
     }
-    entry.changed = false;
-    screens.push({
-      id,
-      // A full-screen program's screen is its own to redraw, and so are the
-      // modes a program switched on: neither belongs to the shell that comes back.
-      screen: entry.serialize.serialize({
-        scrollback: SAVED_SCROLLBACK,
-        excludeAltBuffer: true,
-        excludeModes: true,
-      }),
-      cols: entry.terminal.cols,
-      rows: entry.terminal.rows,
-    });
+    if (ids.length > 0) {
+      requestIdleCallback(next, { timeout: SAVE_NEXT_MS });
+    }
+  };
+  if (ids.length > 0) {
+    requestIdleCallback(next, { timeout: SAVE_NEXT_MS });
   }
-  return screens;
 }
 
 export function setTerminalAppearance(next: Appearance): void {

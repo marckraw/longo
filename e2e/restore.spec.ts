@@ -144,3 +144,30 @@ test('a session whose folder has gone comes back in the home folder', async () =
     await second.app.close();
   }
 });
+
+test('what a session shows is saved as it goes, so little is lost if the app dies', async () => {
+  test.setTimeout(120_000);
+  const first = await launch();
+  const id = await selectedSessionId(first.page);
+  await shellReady(first.page, id);
+  await run(first.page, 'echo kept-$((6*7))-though-the-app-died');
+  await expect.poll(() => terminalText(first.page, id)).toContain('kept-42-though-the-app-died\n');
+
+  // Screens are saved every half minute. Then the app is killed, which gives it no chance to save.
+  await first.page.waitForTimeout(32_000);
+  const gone = new Promise<void>((resolve) => {
+    first.app.process().once('exit', () => resolve());
+  });
+  first.app.process().kill('SIGKILL');
+  await gone;
+
+  const second = await launch({ dataFolder: first.dataFolder });
+  try {
+    await expect
+      .poll(() => terminalText(second.page, id))
+      .toContain('kept-42-though-the-app-died\n');
+    await expect.poll(() => terminalText(second.page, id)).toContain(NOTICE);
+  } finally {
+    await second.app.close();
+  }
+});

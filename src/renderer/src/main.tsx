@@ -17,6 +17,7 @@ import {
   readTerminalText,
   restoreScreens,
   setTerminalAppearance,
+  saveChangedScreens,
   terminalScreens,
   writeToTerminal,
 } from './terminal/terminal-registry.ts';
@@ -101,7 +102,7 @@ async function start(): Promise<void> {
       window.api.sessions.noteSplits(state.splits);
     }
   });
-  window.api.sessions.onScreensWanted(() => terminalScreens('all'));
+  window.api.sessions.onScreensWanted(() => terminalScreens());
 
   // The main process is told which sessions are waiting on you, each time that changes.
   let reported = '[]';
@@ -114,10 +115,7 @@ async function start(): Promise<void> {
     }
   });
   window.setInterval(() => {
-    const screens = terminalScreens('changed');
-    if (screens.length > 0) {
-      void window.api.sessions.saveScreens(screens);
-    }
+    saveChangedScreens((screen) => void window.api.sessions.saveScreens([screen]));
   }, SAVE_SCREENS_MS);
 
   // The main process keeps when each session was last touched: typed in, or at work.
