@@ -7,7 +7,9 @@ around it is: the sidebar of sessions, how a session is named, and how it shows 
 an agent is working or waiting for you.
 
 The words used here (session, group, conversation, state) are defined in
-[GLOSSARY.md](GLOSSARY.md). The designs are in puls, linked from the Linear project.
+[GLOSSARY.md](GLOSSARY.md). The designs are in puls. Tasks, bugs and ideas are
+[GitHub issues](https://github.com/marckraw/longo/issues), and how a change gets in is
+in [AGENTS.md](AGENTS.md).
 
 The name is written "longo.", with its dot, like accent. and puls. It is how the store
 manager says "logo" in the sketch "Reklama w telewizji" from _Za chwilę dalszy ciąg
