@@ -84,5 +84,6 @@
     "zustand": "^5.1.0"
   },
   "author": "Marcin Krawczyk",
+  "license": "MIT",
   "homepage": "https://github.com/marckraw/longo"
 }

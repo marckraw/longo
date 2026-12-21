@@ -456,15 +456,23 @@ sessions themselves come back. An update you ignore is installed the next time y
 
 ## Not done yet
 
+Each of these is a [GitHub issue](https://github.com/marckraw/longo/issues).
+
 - The records of Codex and Antigravity conversations. Their toolkits are what the agent
-  answers, not what a running conversation was given.
-- A third step in a split's layout: a pane of a column split sideways again.
-- Jump does not find groups, or what is on a session's screen.
-- Resuming any agent but Claude Code and Codex, or with the options it was started with.
+  answers, not what a running conversation was given. (#18)
+- A third step in a split's layout: a pane of a column split sideways again. (#19)
+- Jump does not find groups, or what is on a session's screen. (#20)
+- Resuming any agent but Claude Code and Codex, or with the options it was started
+  with. (#21)
 - An exact record of what was typed, for the command a restored session is offered. It
-  would need the app to hook into the shell.
-- The terminal's font size is not a setting yet.
-- Closing a shell that is running something, such as a dev server, does not ask first.
-- The terminal's 16 colours are a first pass, not designed.
-- Focus shows only inside the window. There is no menu bar item for it.
-- Tags cannot be renamed or merged, and a session cannot have one.
+  would need the app to hook into the shell. (#22)
+- The terminal's font size is not a setting yet. (#23)
+- Closing a shell that is running something, such as a dev server, does not ask
+  first. (#24)
+- The terminal's 16 colours are a first pass, not designed. (#25)
+- Focus shows only inside the window. There is no menu bar item for it. (#26)
+- Tags cannot be renamed or merged, and a session cannot have one. (#27)
+
+## Licence
+
+[MIT](LICENSE).
