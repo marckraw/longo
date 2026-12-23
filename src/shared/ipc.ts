@@ -72,6 +72,11 @@ export interface AppApi {
       besideId: SessionId | null,
     ) => Promise<SessionInfo>;
     close: (id: SessionId) => Promise<void>;
+    /**
+     * The program a session's shell is running right now, or null while it is at
+     * its prompt. Looked up when asked: what the window knows can be a moment old.
+     */
+    running: (id: SessionId) => Promise<string | null>;
     closeMany: (ids: Array<SessionId>) => Promise<void>;
     move: (id: SessionId, groupId: GroupId | null) => Promise<void>;
     /** Moves several sessions to one group, or to none, in one step: a split moves together */
@@ -192,6 +197,7 @@ export const channels = {
   stateChanged: 'state:changed',
   sessionCreate: 'session:create',
   sessionClose: 'session:close',
+  sessionRunning: 'session:running',
   sessionCloseMany: 'session:close-many',
   sessionMove: 'session:move',
   sessionMoveMany: 'session:move-many',
