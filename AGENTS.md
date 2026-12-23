@@ -10,8 +10,10 @@ and how it fits together is in [README.md](README.md); the words it uses are in
 Tasks, bugs and ideas are [GitHub issues](https://github.com/marckraw/longo/issues) on
 `marckraw/longo`. Nothing is tracked anywhere else.
 
-- Look for an issue before you start, and open one for work that has none.
-- Name the issue in the pull request, as `Closes #123`, so merging closes it.
+- Look for an issue before you start. Open one for a bug, a feature or an idea that has
+  none; a small fix or a change to the docs needs only its pull request.
+- Where there is an issue, name it in the pull request, as `Closes #123`, so merging
+  closes it.
 - The repository is public and so is everything written in it. Keep secrets, private
   paths and other people's details out of issues, pull requests, commits and screenshots.
 
@@ -35,7 +37,9 @@ version or push a tag unless asked. The steps are in the README, under "Releasin
 ## What a change should be
 
 - It solves a problem somebody has, in its smallest useful form. Few features.
-- New interface is drawn before it is built, in puls, and the build matches the drawing.
+- New interface is drawn before it is built, and the build matches the drawing. The
+  maintainer draws in puls, a design tool; without access to it, put a sketch in the
+  issue.
 - Rules live in `src/shared` as plain functions with unit tests. The main process and
   the window call them.
 - A change to what the window does gets a test in `e2e`, run against the built app
