@@ -176,7 +176,9 @@ function Dialogs() {
   }
   if (dialog.kind === 'close-session') {
     const session = sessions.find((candidate) => candidate.id === dialog.sessionId);
-    return session ? <CloseSessionDialog session={session} onClose={close} /> : null;
+    return session ? (
+      <CloseSessionDialog session={session} warning={dialog.warning} onClose={close} />
+    ) : null;
   }
   const group = groups.find((candidate) => candidate.id === dialog.groupId);
   if (!group) {

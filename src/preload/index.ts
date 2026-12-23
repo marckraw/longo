@@ -68,6 +68,7 @@ const api: AppApi = {
     create: (groupId, size, besideId) =>
       ask(sessionInfoSchema, channels.sessionCreate, groupId, size, besideId),
     close: (id) => tell(channels.sessionClose, id),
+    running: (id) => ask(textSchema.nullable(), channels.sessionRunning, id),
     closeMany: (ids) => tell(channels.sessionCloseMany, ids),
     move: (id, groupId) => tell(channels.sessionMove, id, groupId),
     moveMany: (ids, groupId) => tell(channels.sessionMoveMany, ids, groupId),

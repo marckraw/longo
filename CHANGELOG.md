@@ -2,6 +2,10 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.11.0
+
+- **Closing a session that is running something asks first.** longo. asked only when an agent was in the middle of something. A dev server or a long build in a plain shell was stopped the moment you pressed Command W. Now longo. names the program and its folder and asks. A shell at its prompt still closes at once, and so does one whose program you have just stopped.
+
 ## 0.10.0
 
 - **longo. has an icon of its own.** The Dock, the app switcher and its notifications showed the icon every Electron app starts with. It is now a terminal's prompt with the dot of the name where the cursor would be, on a dark plate.

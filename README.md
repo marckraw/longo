@@ -55,8 +55,9 @@ e2e            Playwright tests that start the real app.
 - **Groups** and the open sessions are saved in `longo.db` in the app's data folder.
 - **A new session** starts in the folder of the session you are in. The first one after
   the app starts, with none to follow, starts in the home folder.
-- **Closing a session** asks first only when its agent is in the middle of something:
-  working, waiting for your answer, or with something still running after its turn.
+- **Closing a session** asks first only when that would cut something off: its agent
+  working, waiting for your answer, or with something still running after its turn, or a
+  command of your own, such as a dev server.
 - **The window** opens where you left it and as large, unless that place is no longer on
   any screen.
 - **Links.** A web address in a terminal is a link, and so are words a program has linked
@@ -467,8 +468,6 @@ Each of these is a [GitHub issue](https://github.com/marckraw/longo/issues).
 - An exact record of what was typed, for the command a restored session is offered. It
   would need the app to hook into the shell. (#22)
 - The terminal's font size is not a setting yet. (#23)
-- Closing a shell that is running something, such as a dev server, does not ask
-  first. (#24)
 - The terminal's 16 colours are a first pass, not designed. (#25)
 - Focus shows only inside the window. There is no menu bar item for it. (#26)
 - Tags cannot be renamed or merged, and a session cannot have one. (#27)

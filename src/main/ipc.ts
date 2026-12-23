@@ -150,6 +150,9 @@ export function registerIpc(parts: IpcParts): void {
   ipcMain.handle(channels.sessionClose, (_event, id: unknown) => {
     sessions.close(sessionIdSchema.parse(id));
   });
+  ipcMain.handle(channels.sessionRunning, (_event, id: unknown) =>
+    sessions.running(sessionIdSchema.parse(id)),
+  );
   ipcMain.handle(channels.sessionCloseMany, (_event, ids: unknown) => {
     for (const id of sessionIdsSchema.parse(ids)) {
       sessions.close(id);

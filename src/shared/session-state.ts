@@ -164,6 +164,21 @@ export function hasLeftSomethingRunning(status: SessionStatus): boolean {
   return status.agent && status.record === 'left-running';
 }
 
+/**
+ * True while a session's agent is in the middle of something: working, waiting
+ * for your answer, or with something it started still running after its turn.
+ */
+export function midTurn(status: SessionStatus): boolean {
+  return (
+    status.agent &&
+    (status.state === 'working' ||
+      status.state === 'needs-you' ||
+      status.state === 'background' ||
+      // A turn that failed can still have left a command running behind it.
+      hasLeftSomethingRunning(status))
+  );
+}
+
 /** True once a record has said "busy" for long enough after the title said the turn was over. */
 function busyBehindItsTurn(status: SessionStatus, now: number): boolean {
   return (

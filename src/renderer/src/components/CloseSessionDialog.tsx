@@ -14,22 +14,18 @@ import {
 import { closeSession } from '@/lib/actions.ts';
 import { useAppStore } from '@/store/app-store.ts';
 
-/**
- * Asks before closing a session whose agent is in the middle of a turn: a turn
- * that is cut off cannot be picked up where it stopped.
- */
+/** Asks before closing a session when that would cut something off. closing.ts says when. */
 export function CloseSessionDialog({
   session,
+  warning,
   onClose,
 }: {
   session: SessionInfo;
+  /** What closing it would cut off */
+  warning: string;
   onClose: () => void;
 }) {
   const status = useAppStore((state) => state.statuses[session.id]) ?? initialStatus(0);
-  const turnOver = status.state === 'background' || status.state === 'failed';
-  const says = turnOver
-    ? 'Its agent has finished its turn, but something it started is still running. Closing the session stops that too.'
-    : `Its agent ${status.state === 'needs-you' ? 'is waiting for your answer' : 'is still working'}. Closing the session stops it in the middle of its turn.`;
 
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
@@ -39,7 +35,7 @@ export function CloseSessionDialog({
             Close {sessionName(session, status)}?
           </AlertDialogTitle>
           <AlertDialogDescription className="text-xs text-ink-muted">
-            {says} The conversation is kept, and can be resumed in another session.
+            {warning}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -53,7 +53,8 @@ export type OpenDialog =
   | { kind: 'categories' }
   | { kind: 'edit-group'; groupId: GroupId }
   | { kind: 'close-all'; groupId: GroupId }
-  | { kind: 'close-session'; sessionId: SessionId }
+  /** Closing this session would cut something off. `warning` says what. */
+  | { kind: 'close-session'; sessionId: SessionId; warning: string }
   | { kind: 'settings' }
   /** The sessions that have gone untouched, to close or keep */
   | { kind: 'tidy' }

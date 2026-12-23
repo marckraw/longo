@@ -103,6 +103,8 @@ export interface SessionManager {
    */
   attach: () => void;
   close: (id: SessionId) => void;
+  /** The program a session's shell is running, looked up now, or null while it is at its prompt */
+  running: (id: SessionId) => Promise<string | null>;
   write: (id: SessionId, data: string) => void;
   /** The window's terminal has taken in `count` more characters of what a session printed */
   wrote: (id: SessionId, count: number) => void;
@@ -585,6 +587,18 @@ export function createSessionManager(events: SessionEvents): SessionManager {
 
     close: (id) => {
       sessions.get(id)?.pty.kill();
+    },
+
+    running: async (id) => {
+      const session = sessions.get(id);
+      if (!session) {
+        return null;
+      }
+      const table = await readProcessTable([terminalOf(session.pty)]);
+      const { shellName, foreground } = session.info;
+      // If it cannot be read this once, what the last check found stands.
+      const program = foregroundProcessOf(session.pty.pid, table)?.name ?? foreground;
+      return program === shellName ? null : program;
     },
 
     write: (id, data) => {

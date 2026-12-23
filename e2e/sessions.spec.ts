@@ -63,6 +63,54 @@ test('the folder is known when a program was started right after going there', a
   }
 });
 
+test('closing asks first when a command is still running', async () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'longo-folder-')));
+  const { app, page } = await launch();
+  try {
+    await page.getByRole('button', { name: 'New session' }).click();
+    await expect(rows(page)).toHaveCount(2);
+    const id = await selectedSessionId(page);
+    await expect.poll(() => terminalText(page, id)).not.toBe('');
+    await run(page, `cd ${folder} && sleep 300`);
+    await expect(row(page, id)).toContainText(`Running in ${folder}`);
+
+    // Command W names the program and where it runs, and Cancel leaves it running.
+    await pressCommandW(app);
+    const question = page.getByRole('alertdialog');
+    await expect(question).toContainText('Close sleep?');
+    await expect(question).toContainText(
+      `sleep is still running in ${folder}. Closing the session stops it.`,
+    );
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect(question).toBeHidden();
+    await expect(row(page, id)).toContainText(`Running in ${folder}`);
+
+    // The row's own menu asks too, and a yes closes it.
+    await row(page, id).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Close session' }).click();
+    await question.getByRole('button', { name: 'Close session' }).click();
+    await expect(rows(page)).toHaveCount(1);
+
+    // A command that has just been stopped is not asked about, though the row still names it.
+    const last = await selectedSessionId(page);
+    await run(page, 'clear && sleep 300');
+    await expect(row(page, last)).toContainText('Running in');
+    await pressCommandW(app);
+    await expect(question).toContainText('sleep is still running in ~.');
+    await expect(question).toHaveCSS('opacity', '1');
+    await shot(page, 'close-session-command');
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect(question).toBeHidden();
+    await page.locator('[data-terminal-host]').click();
+    await page.keyboard.press('Control+C');
+    await expect.poll(() => terminalText(page, last)).toContain('^C');
+    await pressCommandW(app);
+    await expect(rows(page)).toHaveCount(0);
+  } finally {
+    await app.close();
+  }
+});
+
 test('closing asks first when the agent is in the middle of a turn', async () => {
   const { app, page } = await launch();
   try {

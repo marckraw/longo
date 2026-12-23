@@ -3,7 +3,8 @@
 
 import { toast } from 'sonner';
 import type { Settings } from '@shared/ipc.ts';
-import { hasLeftSomethingRunning } from '@shared/session-state.ts';
+import { closeWarning } from '@shared/closing.ts';
+import { initialStatus } from '@shared/session-state.ts';
 import { fitSidebarWidth } from '@shared/sidebar.ts';
 import { hasRoomNextTo, membersOf, splitOf } from '@shared/split.ts';
 import type { SplitWay } from '@shared/split.ts';
@@ -108,25 +109,23 @@ export async function closeSession(id: SessionId): Promise<void> {
 }
 
 /**
- * Closes a session the way you ask for it: at once, unless its agent is in the
- * middle of something: working, waiting for your answer, or with a command
- * still running after its turn. Then it asks first.
+ * Closes a session the way you ask for it: at once, unless that would cut
+ * something off: its agent in the middle of a turn, or a command that is still
+ * running. Then it asks first.
  */
 export async function askToCloseSession(id: SessionId): Promise<void> {
-  const state = useAppStore.getState();
-  const status = state.statuses[id];
-  // A turn that failed can still have left a command running behind it.
-  const midTurn =
-    status?.agent === true &&
-    (status.state === 'working' ||
-      status.state === 'needs-you' ||
-      status.state === 'background' ||
-      hasLeftSomethingRunning(status));
-  if (midTurn) {
-    state.openDialog({ kind: 'close-session', sessionId: id });
+  const { statuses, sessions, home, openDialog } = useAppStore.getState();
+  const status = statuses[id] ?? initialStatus(0);
+  const cwd = sessions.find((session) => session.id === id)?.cwd ?? home;
+  // An agent's status says what it is doing. What a shell runs is looked up now,
+  // so a server you have just stopped is not asked about.
+  const program = status.agent ? null : await window.api.sessions.running(id);
+  const warning = closeWarning(status, { program, cwd, home });
+  if (warning === null) {
+    await closeSession(id);
     return;
   }
-  await closeSession(id);
+  openDialog({ kind: 'close-session', sessionId: id, warning });
 }
 
 /** Moves a session to a group, or to none. The sessions it is shown with go with it. */

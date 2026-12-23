@@ -4,7 +4,7 @@
 // sidebar offers to tidy up. Looking at a session does not touch it. The app
 // only shows what has gone quiet: it never closes a session by itself.
 
-import { hasLeftSomethingRunning } from './session-state.ts';
+import { midTurn } from './session-state.ts';
 import type { SessionStatus } from './session-state.ts';
 import { membersOf } from './split.ts';
 import type { Split } from './split.ts';
@@ -51,15 +51,7 @@ export function readUntouchedAfter(value: string | undefined): UntouchedAfter {
  * is running a command.
  */
 export function inUse(info: SessionInfo, status: SessionStatus): boolean {
-  if (status.agent) {
-    return (
-      status.state === 'working' ||
-      status.state === 'needs-you' ||
-      status.state === 'background' ||
-      hasLeftSomethingRunning(status)
-    );
-  }
-  return info.foreground !== info.shellName;
+  return status.agent ? midTurn(status) : info.foreground !== info.shellName;
 }
 
 /** When a session was last touched, as far as the window knows: what was kept, or your typing since. */
