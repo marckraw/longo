@@ -551,6 +551,8 @@ export function TerminalPane() {
   }, [covered]);
 
   const way = split?.way ?? null;
+  // A character's size goes with the font size, and so does how many panes fit.
+  useAppStore((state) => state.settings.terminalFontSize);
   const cell = cellSize();
   // Too little room for every pane: the split folds to the pane you are in.
   const folded = split !== null && room !== null && folds(split, room, cell);

@@ -3,6 +3,7 @@
 
 import { create } from 'zustand';
 import type { Focus, FocusLink, FocusState } from '@shared/focus.ts';
+import { FONT_SIZE } from '@shared/font-size.ts';
 import type { AppState, Settings } from '@shared/ipc.ts';
 import { initialStatus, reduceStatus } from '@shared/session-state.ts';
 import type { SessionSignal, SessionStatus } from '@shared/session-state.ts';
@@ -77,6 +78,11 @@ interface Store {
   saveFailed: boolean;
   home: string;
   settings: Settings;
+  /**
+   * How many changes to the settings the window has made that the main process
+   * has not yet answered. Until it has, what it says about the settings is older.
+   */
+  settingsUnanswered: number;
   /** The running focus, the categories, and since when there has been no focus */
   focus: FocusState;
   /** The focuses that have ended, newest first. Read again whenever the log changes. */
@@ -212,7 +218,9 @@ export const useAppStore = create<Store>((set, get) => ({
     sidebarWidth: SIDEBAR.usual,
     askFocus: true,
     untouchedAfter: UNTOUCHED_AFTER_DEFAULT,
+    terminalFontSize: FONT_SIZE.usual,
   },
+  settingsUnanswered: 0,
   focus: { current: null, categories: [], withoutSince: Date.now(), version: -1 },
   focusLog: [],
   focusSnoozedUntil: 0,
@@ -244,6 +252,8 @@ export const useAppStore = create<Store>((set, get) => ({
       pinned,
       focus,
       focusSnoozedUntil,
+      settings,
+      settingsUnanswered,
     } = get();
     // "Not now" was about the question then. A focus started since is a new one.
     const started = state.focus.current !== null && state.focus.current.id !== focus.current?.id;
@@ -288,7 +298,7 @@ export const useAppStore = create<Store>((set, get) => ({
       groups: state.groups,
       saveFailed: state.saveFailed,
       home: state.home,
-      settings: state.settings,
+      settings: settingsUnanswered > 0 ? settings : state.settings,
       focus: state.focus,
       focusSnoozedUntil: started ? 0 : focusSnoozedUntil,
       statuses: nextStatuses,

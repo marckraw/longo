@@ -50,6 +50,21 @@ describe('settings in the database', () => {
     expect((await loadSettings(open.db)).sidebarWidth).toBe(304);
   });
 
+  it('keeps the size you gave the terminal', async () => {
+    expect(DEFAULT_SETTINGS.terminalFontSize).toBe(13);
+    await saveSettings(open.db, { ...DEFAULT_SETTINGS, terminalFontSize: 17 });
+    expect(await loadSettings(open.db)).toEqual({ ...DEFAULT_SETTINGS, terminalFontSize: 17 });
+  });
+
+  it('gives the terminal a size it can have, whatever was written down', async () => {
+    await open.db.insert(settings).values({ key: 'terminal-font-size', value: '72' });
+    expect((await loadSettings(open.db)).terminalFontSize).toBe(24);
+    await open.db.update(settings).set({ value: '3' });
+    expect((await loadSettings(open.db)).terminalFontSize).toBe(9);
+    await open.db.update(settings).set({ value: 'large' });
+    expect((await loadSettings(open.db)).terminalFontSize).toBe(13);
+  });
+
   it('is not disturbed by the other things the app remembers', async () => {
     const chosen = {
       resumeAgents: false,
@@ -58,6 +73,7 @@ describe('settings in the database', () => {
       sidebarWidth: 260,
       askFocus: false,
       untouchedAfter: 'week' as const,
+      terminalFontSize: 11,
     };
     await saveSettings(open.db, chosen);
     await saveSelectedSession(open.db, 'a');

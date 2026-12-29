@@ -96,6 +96,14 @@ e2e            Playwright tests that start the real app.
 - **The sidebar's width** is yours: drag its right edge, between 220 and 480 points.
   Double-click the edge to put it back to 304. The width is kept with the settings,
   and the terminal is told its new size once, when you let go.
+- **The terminal's font size** is one for every terminal: 13 points until you change it,
+  from 9 to 24. Command + makes it a point bigger (Command = does too, without Shift),
+  Command − a point smaller, and Command 0 puts it back to 13. They are in the View menu
+  and work with a dialog open. Settings has the same in its first section, Terminal.
+  Every terminal follows at once, those off screen too, and the program in each is told
+  its new columns and rows, as when the window changes size. Only the terminal changes:
+  the sidebar, the bars and the dialogs keep their size. The size is kept with the
+  settings, and the rules are in `src/shared/font-size.ts`.
 - **Colours** come from `tokens.json`, the same file the designs read. `pnpm tokens`
   turns it into `src/renderer/src/styles/tokens.css`. Light and dark follow macOS.
 - **The terminal's colours** are tokens too: its background is `surface/terminal`, its
@@ -480,7 +488,6 @@ Each of these is a [GitHub issue](https://github.com/marckraw/longo/issues).
   with. (#21)
 - An exact record of what was typed, for the command a restored session is offered. It
   would need the app to hook into the shell. (#22)
-- The terminal's font size is not a setting yet. (#23)
 - Focus shows only inside the window. There is no menu bar item for it. (#26)
 - Tags cannot be renamed or merged, and a session cannot have one. (#27)
 
