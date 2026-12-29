@@ -24,6 +24,9 @@ export function markTopLine(terminal: Terminal): IMarker | null {
 /** Scrolls a marked line back to the top, if it is still there, and lets the mark go. */
 export function scrollToMark(terminal: Terminal, mark: IMarker): void {
   if (!mark.isDisposed && mark.line >= 0) {
+    // xterm scrolls by the distance from where its scroll bar is, which can be off
+    // after a new line height. The first call puts the bar right, the second the line.
+    terminal.scrollToLine(mark.line);
     terminal.scrollToLine(mark.line);
   }
   mark.dispose();

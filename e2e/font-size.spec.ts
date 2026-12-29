@@ -173,6 +173,8 @@ test('the terminal is as big as you make it, within its limits, and stays that w
   await expect(dialog).toBeHidden();
   const chosen = await shellColumns(page, one);
   expect(chosen).toBeLessThan(usual);
+  // The sleep is stopped, so that after the restart there is nothing to offer.
+  await page.keyboard.press('Control+C');
   await app.close();
 
   // After a restart the size is the one you chose, for the terminals that come back.
@@ -180,10 +182,10 @@ test('the terminal is as big as you make it, within its limits, and stays that w
   try {
     await expect.poll(() => fontSize(second.page)).toBe(15);
     await row(second.page, one).click();
-    // The sleep it was running is offered at its prompt; asking stops that offer first.
+    // The new shell has drawn its prompt under what was there.
     await expect
       .poll(() => terminalText(second.page, one), { timeout: 15_000 })
-      .toMatch(/sleep 300\s*$/);
+      .toMatch(/Restored\.[^\n]*\n\s*\S/);
     expect(await shellColumns(second.page, one)).toBe(chosen);
     const again = await openSettings(second.app, second.page);
     await expect(again.getByRole('group', { name: 'Font size' }).getByRole('status')).toHaveText(
@@ -191,5 +193,57 @@ test('the terminal is as big as you make it, within its limits, and stays that w
     );
   } finally {
     await second.app.close();
+  }
+});
+
+/** The first numbered line on screen, by what the terminal shows. */
+async function firstLineOnScreen(page: Page, id: string): Promise<string> {
+  return page.evaluate((sessionId) => {
+    let first = { line: '', y: Number.POSITIVE_INFINITY };
+    for (let number = 100; number < 400; number++) {
+      const point = window.qa?.pointOfTerminalText(sessionId, `line-${number}`);
+      if (point && point.y < first.y) {
+        first = { line: `line-${number}`, y: point.y };
+      }
+    }
+    return first.line;
+  }, id);
+}
+
+test('scrolled back, you stay at the line you were reading when the text changes size', async () => {
+  const { app, page } = await launch();
+  try {
+    const id = await selectedSessionId(page);
+    await expect.poll(() => terminalText(page, id)).not.toBe('');
+    await page.locator('[data-terminal-host]').click();
+    // Each line is one row at 13 points and two at 16.
+    await page.keyboard.type(
+      String.raw`clear; for i in {100..399}; do printf "line-$i %0135d\n" 0; done; sleep 300`,
+    );
+    await page.keyboard.press('Enter');
+    await expect.poll(() => terminalText(page, id)).toContain('line-399');
+    const atBottom = await firstLineOnScreen(page, id);
+    for (let pages = 0; pages < 4; pages++) {
+      await page.keyboard.press('Shift+PageUp');
+    }
+    await expect.poll(() => firstLineOnScreen(page, id)).not.toBe(atBottom);
+    const reading = await firstLineOnScreen(page, id);
+
+    await menu(app, 'bigger-text', 3);
+    await expect.poll(() => fontSize(page)).toBe(16);
+    await expect.poll(() => firstLineOnScreen(page, id)).toBe(reading);
+    await menu(app, 'smaller-text', 5);
+    await expect.poll(() => fontSize(page)).toBe(11);
+    await expect.poll(() => firstLineOnScreen(page, id)).toBe(reading);
+
+    // Off screen while the size changes, it is at the same line when you come back.
+    await page.getByRole('button', { name: 'New session' }).click();
+    await expect.poll(() => selectedSessionId(page)).not.toBe(id);
+    await menu(app, 'bigger-text', 4);
+    await expect.poll(() => fontSize(page)).toBe(15);
+    await row(page, id).click();
+    await expect.poll(() => firstLineOnScreen(page, id)).toBe(reading);
+  } finally {
+    await app.close();
   }
 });
