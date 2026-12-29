@@ -117,6 +117,14 @@ export async function terminalText(page: Page, id: string): Promise<string> {
   return page.evaluate((sessionId) => window.qa?.readTerminalText(sessionId) ?? '', id);
 }
 
+/** The colours and the contrast a session's terminal was given. */
+export async function terminalLook(
+  page: Page,
+  id: string,
+): Promise<{ theme: unknown; minimumContrastRatio: number | undefined } | null> {
+  return page.evaluate((sessionId) => window.qa?.terminalLook(sessionId) ?? null, id);
+}
+
 /**
  * Puts a session into a fixed state. A real agent cannot be made to "need you"
  * on command, so screenshots of each state are set up this way.

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { launch, selectedSessionId, sessionIds, shot, terminalText } from './app.ts';
+import { terminalTheme } from '../src/renderer/src/terminal/terminal-theme.ts';
+import { launch, selectedSessionId, sessionIds, shot, terminalLook, terminalText } from './app.ts';
 
 test('opens with one session and runs what you type', async () => {
   const { app, page } = await launch();
@@ -136,8 +137,15 @@ for (const appearance of ['dark', 'light'] as const) {
     try {
       const id = await selectedSessionId(page);
       await expect.poll(() => terminalText(page, id)).not.toBe('');
+      expect(await terminalLook(page, id)).toEqual({
+        theme: terminalTheme(appearance),
+        minimumContrastRatio: 4.5,
+      });
+
+      // The shell's prompt names the account and the Mac, and this picture is public. The
+      // sample clears the screen and ends in a sleep, so no prompt is drawn while it is taken.
       await page.locator('[data-terminal-host]').click();
-      await page.keyboard.type(`clear; printf '${PALETTE}'`);
+      await page.keyboard.type(`clear; printf '${PALETTE}'; sleep 300`);
       await page.keyboard.press('Enter');
       // Read back without its colours, the output is the words alone; the command
       // that printed it has an escape between every two.
@@ -146,7 +154,7 @@ for (const appearance of ['dark', 'light'] as const) {
         .toContain('black red green yellow blue magenta cyan white\n');
       await expect
         .poll(() => terminalText(page, id))
-        .toContain(' FAIL   PASS   INFO   WARN  dim\n');
+        .toMatch(/ FAIL {3}PASS {3}INFO {3}WARN {2}dim$/);
 
       await shot(page, appearance === 'dark' ? 'terminal-colours' : 'terminal-colours-light');
     } finally {
