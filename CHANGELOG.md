@@ -5,6 +5,7 @@ What each release brings. A release's notes are its section here, `## <version>`
 ## 0.11.0
 
 - **Closing a session that is running something asks first.** longo. asked only when an agent was in the middle of something. A dev server or a long build in a plain shell was stopped the moment you pressed Command W. Now longo. names the program and its folder and asks. A shell at its prompt still closes at once, and so does one whose program you have just stopped.
+- **The terminal's colours are designed.** On light, the bright colours were paler than the normal ones, so what a program meant to stand out was the hardest to read, and white on a coloured background could hardly be read at all. Now each bright colour is stronger than its normal one, in light and in dark, and every colour reads clearly on the terminal's background. Red, green, yellow and blue are the colours the sidebar uses for failed, done, needs you and working. Text a program puts on a coloured background of its own, such as a white FAIL on red, is made lighter or darker until it can be read, so now and then a program's colours look a little different from what it asked for.
 
 ## 0.10.0
 

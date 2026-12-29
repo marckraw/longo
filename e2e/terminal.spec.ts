@@ -118,3 +118,39 @@ test('shells that print without end are held to the pace of the window, and noth
     await app.close();
   }
 });
+
+// What a program prints in each of the 16 colours, and on a background of its own.
+// The pictures are laid over the "Terminal colours" page in puls.
+const PALETTE = [
+  String.raw`\033[30mblack \033[31mred \033[32mgreen \033[33myellow \033[34mblue`,
+  String.raw` \033[35mmagenta \033[36mcyan \033[37mwhite\033[0m\n`,
+  String.raw`\033[90mbr.black \033[91mbr.red \033[92mbr.green \033[93mbr.yellow \033[94mbr.blue`,
+  String.raw` \033[95mbr.magenta \033[96mbr.cyan \033[97mbr.white\033[0m\n`,
+  String.raw`\033[1;97;41m FAIL \033[0m \033[1;97;42m PASS \033[0m \033[1;97;44m INFO \033[0m`,
+  String.raw` \033[1;97;43m WARN \033[0m \033[2mdim\033[0m\n`,
+].join('');
+
+for (const appearance of ['dark', 'light'] as const) {
+  test(`draws the 16 colours, and text on a coloured background, in ${appearance}`, async () => {
+    const { app, page } = await launch({ appearance });
+    try {
+      const id = await selectedSessionId(page);
+      await expect.poll(() => terminalText(page, id)).not.toBe('');
+      await page.locator('[data-terminal-host]').click();
+      await page.keyboard.type(`clear; printf '${PALETTE}'`);
+      await page.keyboard.press('Enter');
+      // Read back without its colours, the output is the words alone; the command
+      // that printed it has an escape between every two.
+      await expect
+        .poll(() => terminalText(page, id))
+        .toContain('black red green yellow blue magenta cyan white\n');
+      await expect
+        .poll(() => terminalText(page, id))
+        .toContain(' FAIL   PASS   INFO   WARN  dim\n');
+
+      await shot(page, appearance === 'dark' ? 'terminal-colours' : 'terminal-colours-light');
+    } finally {
+      await app.close();
+    }
+  });
+}
