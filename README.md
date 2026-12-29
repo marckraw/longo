@@ -99,11 +99,12 @@ e2e            Playwright tests that start the real app.
 - **The terminal's font size** is one for every terminal: 13 points until you change it,
   from 9 to 24. Command + makes it a point bigger (Command = does too, without Shift),
   Command − a point smaller, and Command 0 puts it back to 13. They are in the View menu
-  and work with a dialog open. Settings has the same in its first section, Terminal.
-  Every terminal follows at once, those off screen too, and the program in each is told
-  its new columns and rows, as when the window changes size. Only the terminal changes:
-  the sidebar, the bars and the dialogs keep their size. The size is kept with the
-  settings, and the rules are in `src/shared/font-size.ts`.
+  and work with a dialog open. Settings has the same in its first section, Terminal. The
+  terminals on screen follow at once, behind a dialog too, and their programs are told
+  their new columns and rows, as when the window changes size. One off screen follows when
+  you next show it. Scrolled back, you stay at the line you were reading. Only the
+  terminal changes: the sidebar, the bars and the dialogs keep their size. The size is
+  kept with the settings, and the rules are in `src/shared/font-size.ts`.
 - **Colours** come from `tokens.json`, the same file the designs read. `pnpm tokens`
   turns it into `src/renderer/src/styles/tokens.css`. Light and dark follow macOS.
 - **The terminal's colours** are tokens too: its background is `surface/terminal`, its

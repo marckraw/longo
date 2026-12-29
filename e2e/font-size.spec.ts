@@ -24,21 +24,25 @@ async function fontSize(page: Page): Promise<number> {
   return page.evaluate(() => window.qa?.store.getState().settings.terminalFontSize ?? 0);
 }
 
-/** What `stty size` printed: the rows and columns the shell was told. */
-const SAID_SIZE = /size (\d+) (\d+)/g;
+/** How many times the shell has been asked its size, so each answer can be told apart. */
+let asked = 0;
 
 /**
  * How many columns the shell on screen has been told it has, as it says itself.
- * The command typed does not match what it prints: it has no digits.
+ * It clears the screen first and then sleeps, so the screen shows its answer and
+ * no prompt: a prompt can carry the name of the Mac and of the account, and the
+ * pictures are public. The command typed does not match the answer: it has no digits.
  */
 async function shellColumns(page: Page, id: string): Promise<number> {
-  const said = async () => [...(await terminalText(page, id)).matchAll(SAID_SIZE)];
-  const before = (await said()).length;
+  asked += 1;
+  const answer = new RegExp(`size-${asked} (\\d+) (\\d+)`);
   await page.locator('[data-terminal-host]').click();
-  await page.keyboard.type('echo "size $(stty size)"');
+  // Whatever the last question left sleeping is stopped first.
+  await page.keyboard.press('Control+C');
+  await page.keyboard.type(`clear && echo "size-${asked} $(stty size)" && sleep 300`);
   await page.keyboard.press('Enter');
-  await expect.poll(async () => (await said()).length).toBeGreaterThan(before);
-  return Number((await said()).at(-1)?.[2]);
+  await expect.poll(async () => answer.test(await terminalText(page, id))).toBe(true);
+  return Number(answer.exec(await terminalText(page, id))?.[2]);
 }
 
 async function openSettings(app: ElectronApplication, page: Page) {
@@ -77,8 +81,9 @@ test('the terminal is as big as you make it, within its limits, and stays that w
 
   // A second session; the first is off screen now. Three quick presses are three points.
   await page.getByRole('button', { name: 'New session' }).click();
+  // It is selected once the main process has made it.
+  await expect.poll(() => selectedSessionId(page)).not.toBe(one);
   const two = await selectedSessionId(page);
-  expect(two).not.toBe(one);
   await expect.poll(() => terminalText(page, two)).not.toBe('');
   await menu(app, 'bigger-text', 3);
   await expect.poll(() => fontSize(page)).toBe(16);
@@ -99,6 +104,7 @@ test('the terminal is as big as you make it, within its limits, and stays that w
   expect(await shellColumns(page, one)).toBeGreaterThan(usual);
   await menu(app, 'normal-text-size');
   await expect.poll(() => fontSize(page)).toBe(13);
+  expect(await shellColumns(page, one)).toBe(usual);
 
   // Settings opens at the top, Terminal first, with Done taking the keys.
   const dialog = await openSettings(app, page);
@@ -134,11 +140,36 @@ test('the terminal is as big as you make it, within its limits, and stays that w
   await menu(app, 'bigger-text-equals', 2);
   await expect(said).toHaveText('Font size 15');
 
-  // Scrolled to the end, the title and Done are still where they were.
+  // In a short window the sections scroll, and the title and Done stay where they are.
+  const title = dialog.getByRole('heading', { name: 'Settings' });
+  const done = dialog.getByRole('button', { name: 'Done' });
+  const terminalHeading = dialog.getByRole('heading', { name: 'Terminal' });
+  const windowSize = await app.evaluate(({ BrowserWindow }) => {
+    const [main] = BrowserWindow.getAllWindows();
+    const [width = 0, height = 0] = main?.getContentSize() ?? [];
+    main?.setContentSize(width, 600);
+    return { width, height };
+  });
+  await expect
+    .poll(() => sections.evaluate((element) => element.scrollHeight - element.clientHeight))
+    .toBeGreaterThan(0);
+  const before = {
+    title: await title.boundingBox(),
+    done: await done.boundingBox(),
+    terminal: await terminalHeading.boundingBox(),
+  };
   await sections.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
-  await expect(dialog.getByRole('heading', { name: 'Settings' })).toBeInViewport();
-  await expect(dialog.getByRole('button', { name: 'Done' })).toBeInViewport();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  expect(await sections.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect((await terminalHeading.boundingBox())?.y).toBeLessThan(before.terminal?.y ?? 0);
+  expect(await title.boundingBox()).toEqual(before.title);
+  expect(await done.boundingBox()).toEqual(before.done);
+  await expect(title).toBeInViewport();
+  await expect(done).toBeInViewport();
+  await app.evaluate(({ BrowserWindow }, { width, height }) => {
+    BrowserWindow.getAllWindows()[0]?.setContentSize(width, height);
+  }, windowSize);
+
+  await done.click();
   await expect(dialog).toBeHidden();
   const chosen = await shellColumns(page, one);
   expect(chosen).toBeLessThan(usual);
@@ -149,6 +180,10 @@ test('the terminal is as big as you make it, within its limits, and stays that w
   try {
     await expect.poll(() => fontSize(second.page)).toBe(15);
     await row(second.page, one).click();
+    // The sleep it was running is offered at its prompt; asking stops that offer first.
+    await expect
+      .poll(() => terminalText(second.page, one), { timeout: 15_000 })
+      .toMatch(/sleep 300\s*$/);
     expect(await shellColumns(second.page, one)).toBe(chosen);
     const again = await openSettings(second.app, second.page);
     await expect(again.getByRole('group', { name: 'Font size' }).getByRole('status')).toHaveText(
