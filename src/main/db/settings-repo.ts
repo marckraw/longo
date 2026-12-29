@@ -3,6 +3,7 @@
 
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { fitFontSize, FONT_SIZE } from '@shared/font-size.ts';
 import type { Settings } from '@shared/ipc.ts';
 import { fitSidebarWidth, SIDEBAR } from '@shared/sidebar.ts';
 import { readUntouchedAfter, UNTOUCHED_AFTER_DEFAULT } from '@shared/untouched.ts';
@@ -18,6 +19,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebarWidth: SIDEBAR.usual,
   askFocus: true,
   untouchedAfter: UNTOUCHED_AFTER_DEFAULT,
+  terminalFontSize: FONT_SIZE.usual,
 };
 
 const RESUME_AGENTS = 'resume-agents';
@@ -27,6 +29,7 @@ const WINDOW_BOUNDS = 'window-bounds';
 const SIDEBAR_WIDTH = 'sidebar-width';
 const ASK_FOCUS = 'ask-focus';
 const UNTOUCHED_AFTER = 'untouched-after';
+const TERMINAL_FONT_SIZE = 'terminal-font-size';
 
 export async function loadSettings(db: Database): Promise<Settings> {
   const rows = await db.select().from(settings);
@@ -36,6 +39,7 @@ export async function loadSettings(db: Database): Promise<Settings> {
   const tellFinished = kept.get(TELL_WHEN_FINISHED);
   const width = kept.get(SIDEBAR_WIDTH);
   const ask = kept.get(ASK_FOCUS);
+  const fontSize = kept.get(TERMINAL_FONT_SIZE);
   return {
     resumeAgents: resume === undefined ? DEFAULT_SETTINGS.resumeAgents : resume !== 'off',
     tellWhenNeeded: tell === undefined ? DEFAULT_SETTINGS.tellWhenNeeded : tell !== 'off',
@@ -46,6 +50,9 @@ export async function loadSettings(db: Database): Promise<Settings> {
       width === undefined ? DEFAULT_SETTINGS.sidebarWidth : fitSidebarWidth(Number(width)),
     askFocus: ask === undefined ? DEFAULT_SETTINGS.askFocus : ask !== 'off',
     untouchedAfter: readUntouchedAfter(kept.get(UNTOUCHED_AFTER)),
+    // And the terminal a size it can have.
+    terminalFontSize:
+      fontSize === undefined ? DEFAULT_SETTINGS.terminalFontSize : fitFontSize(Number(fontSize)),
   };
 }
 
@@ -62,6 +69,7 @@ export async function saveSettings(db: Database, next: Settings): Promise<void> 
     keep(SIDEBAR_WIDTH, String(next.sidebarWidth)),
     keep(ASK_FOCUS, next.askFocus ? 'on' : 'off'),
     keep(UNTOUCHED_AFTER, next.untouchedAfter),
+    keep(TERMINAL_FONT_SIZE, String(next.terminalFontSize)),
   ]);
 }
 

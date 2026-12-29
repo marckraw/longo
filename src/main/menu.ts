@@ -122,6 +122,35 @@ export function installMenu(
           click: () => send({ type: 'go-to-pane', to: 'down' }),
         },
         { type: 'separator' },
+        // Only the terminal's text: the sidebar, the bars and the dialogs keep their size.
+        {
+          id: 'bigger-text',
+          label: 'Bigger Text',
+          accelerator: 'Command+Plus',
+          click: () => send({ type: 'font-size', change: 'bigger' }),
+        },
+        // Command = without Shift, as most apps take it, does the same.
+        {
+          id: 'bigger-text-equals',
+          label: 'Bigger Text',
+          accelerator: 'Command+=',
+          visible: false,
+          acceleratorWorksWhenHidden: true,
+          click: () => send({ type: 'font-size', change: 'bigger' }),
+        },
+        {
+          id: 'smaller-text',
+          label: 'Smaller Text',
+          accelerator: 'Command+-',
+          click: () => send({ type: 'font-size', change: 'smaller' }),
+        },
+        {
+          id: 'normal-text-size',
+          label: 'Normal Text Size',
+          accelerator: 'Command+0',
+          click: () => send({ type: 'font-size', change: 'usual' }),
+        },
+        { type: 'separator' },
         { role: 'togglefullscreen' },
         { type: 'separator' },
         { role: 'toggleDevTools' },

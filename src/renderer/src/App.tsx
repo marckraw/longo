@@ -16,7 +16,7 @@ import { TidyDialog } from '@/components/TidyDialog.tsx';
 import { Sidebar } from '@/components/Sidebar.tsx';
 import { TerminalPane } from '@/components/TerminalPane.tsx';
 import { Toaster } from '@/components/ui/sonner';
-import { askToCloseSession, jumpTo, newSession, splitNew } from '@/lib/actions.ts';
+import { askToCloseSession, jumpTo, newSession, setFontSize, splitNew } from '@/lib/actions.ts';
 import { askIfDue, closeFocusLog, openFocus, toggleFocusLog } from '@/lib/focus-actions.ts';
 import { closeLandscape, toggleLandscape, toggleToolkit } from '@/lib/toolkit-actions.ts';
 import { useToolkits } from '@/lib/use-toolkits.ts';
@@ -99,6 +99,10 @@ function runCommand(command: AppCommand): void {
       }
       return;
     }
+    case 'font-size':
+      // From anywhere, a dialog open or not: what is behind it follows.
+      void setFontSize(command.change);
+      return;
     case 'show-session':
       // A notification was clicked: go to its session, whatever was open.
       state.openDialog(null);

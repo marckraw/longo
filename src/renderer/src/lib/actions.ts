@@ -4,6 +4,8 @@
 import { toast } from 'sonner';
 import type { Settings } from '@shared/ipc.ts';
 import { closeWarning } from '@shared/closing.ts';
+import { changeFontSize } from '@shared/font-size.ts';
+import type { FontSizeChange } from '@shared/font-size.ts';
 import { initialStatus } from '@shared/session-state.ts';
 import { fitSidebarWidth } from '@shared/sidebar.ts';
 import { hasRoomNextTo, membersOf, splitOf } from '@shared/split.ts';
@@ -137,16 +139,45 @@ export async function renameSession(id: SessionId, name: string | null): Promise
   await window.api.sessions.rename(id, name);
 }
 
+/**
+ * Takes in settings the window has chosen, at once, and keeps them. The window
+ * does not wait for the main process to agree, and what it says meanwhile is
+ * older, so it is not taken in: a step must not be undone by the one before it.
+ */
+async function keepSettings(settings: Settings, more: { sidebarDrag?: null } = {}): Promise<void> {
+  useAppStore.setState((state) => ({
+    ...more,
+    settings,
+    settingsUnanswered: state.settingsUnanswered + 1,
+  }));
+  try {
+    await window.api.settings.set(settings);
+  } finally {
+    useAppStore.setState((state) => ({ settingsUnanswered: state.settingsUnanswered - 1 }));
+  }
+}
+
 export async function changeSettings(settings: Settings): Promise<void> {
-  await window.api.settings.set(settings);
+  await keepSettings(settings);
 }
 
 /** Gives the sidebar a width, at once, and keeps it for next time. It ends a drag of its edge. */
 export async function setSidebarWidth(width: number): Promise<void> {
   const settings = { ...useAppStore.getState().settings, sidebarWidth: fitSidebarWidth(width) };
-  // The window does not wait for the main process to agree: the edge must not jump back.
-  useAppStore.setState({ settings, sidebarDrag: null });
-  await window.api.settings.set(settings);
+  // The edge must not jump back.
+  await keepSettings(settings, { sidebarDrag: null });
+}
+
+/**
+ * Makes every terminal's text a point bigger or smaller, or its usual size, at
+ * once. Each press counts, however quickly they come: each steps from the last.
+ */
+export async function setFontSize(change: FontSizeChange): Promise<void> {
+  const { settings } = useAppStore.getState();
+  const terminalFontSize = changeFontSize(settings.terminalFontSize, change);
+  if (terminalFontSize !== settings.terminalFontSize) {
+    await keepSettings({ ...settings, terminalFontSize });
+  }
 }
 
 export async function setGroupCollapsed(group: Group, collapsed: boolean): Promise<void> {

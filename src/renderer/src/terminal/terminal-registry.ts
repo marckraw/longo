@@ -8,6 +8,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import type { ITheme } from '@xterm/xterm';
+import { FONT_SIZE } from '@shared/font-size.ts';
 import { STARTING_SIZE } from '@shared/ipc.ts';
 import type { RestoredSessions, SessionScreen } from '@shared/ipc.ts';
 import { isTerminalReply } from '@shared/terminal-replies.ts';
@@ -79,7 +80,6 @@ export interface TerminalHooks {
 }
 
 const FONT = "'JetBrains Mono Variable', ui-monospace, monospace";
-const FONT_SIZE = 13;
 /** The line height the terminals are drawn with, as a multiple of the font size. */
 const LINE_HEIGHT = 1.6;
 /** How often, at most, output is reported as a sign of work. */
@@ -112,6 +112,10 @@ const restoredScreens = new Map<SessionId, RestoredSessions['screens'][number]>(
 /** The size of the terminal that was fitted to the pane last, for starting new sessions at it. */
 let paneSize: { cols: number; rows: number } | null = null;
 let appearance: Appearance = 'dark';
+/** The font size every terminal has, in points. One made later starts at it. */
+let fontSize: number = FONT_SIZE.usual;
+/** The size of one character, as measured on screen at that font size, or null until it is. */
+let measuredCell: CellSize | null = null;
 let hooks: TerminalHooks | null = null;
 /** How many times a terminal has been put on screen: the order they were last shown in. */
 let showings = 0;
@@ -164,7 +168,7 @@ function create(id: SessionId): Entry {
     // A saved screen is put back at the size it was saved at, and fitted to the pane after.
     ...(restored && { cols: restored.cols, rows: restored.rows }),
     fontFamily: FONT,
-    fontSize: FONT_SIZE,
+    fontSize,
     lineHeight: LINE_HEIGHT,
     cursorBlink: true,
     scrollback: 10_000,
@@ -443,8 +447,6 @@ export function showTerminal(id: SessionId, host: HTMLElement, takeKeys: boolean
   }
 }
 
-let measuredCell: CellSize | null = null;
-
 /**
  * The size of one character in a terminal, in points. It is read from a
  * terminal that is on screen. Before there is one it is worked out from the
@@ -465,12 +467,12 @@ export function cellSize(): CellSize {
     }
   }
   const context = document.createElement('canvas').getContext('2d');
-  let width = FONT_SIZE * 0.6;
+  let width = fontSize * 0.6;
   if (context) {
-    context.font = `${FONT_SIZE}px ${FONT}`;
+    context.font = `${fontSize}px ${FONT}`;
     width = context.measureText('m').width || width;
   }
-  return { width, height: Math.ceil(FONT_SIZE * LINE_HEIGHT) };
+  return { width, height: Math.ceil(fontSize * LINE_HEIGHT) };
 }
 
 /** The pane's current size in columns and rows, or null before any terminal has been shown. */
@@ -614,6 +616,27 @@ export function saveChangedScreens(save: (screen: SessionScreen) => void): void 
   };
   if (ids.length > 0) {
     requestIdleCallback(next, { timeout: SAVE_NEXT_MS });
+  }
+}
+
+/**
+ * Gives every terminal a font size, whether it is on screen or not; WebGL
+ * draws its characters again by itself. Those on screen are fitted to their
+ * panes at once, so their programs are told the new columns and rows, and the
+ * others when they are next shown. The size of a character is measured again,
+ * since how small a pane of a split may be is worked out from it.
+ */
+export function setTerminalFontSize(size: number): void {
+  if (size === fontSize) {
+    return;
+  }
+  fontSize = size;
+  measuredCell = null;
+  for (const [id, entry] of entries) {
+    entry.terminal.options.fontSize = size;
+    if (entry.opened && entry.element.isConnected) {
+      fitToPane(id, entry);
+    }
   }
 }
 

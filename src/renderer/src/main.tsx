@@ -17,6 +17,7 @@ import {
   readTerminalText,
   restoreScreens,
   setTerminalAppearance,
+  setTerminalFontSize,
   saveChangedScreens,
   terminalLook,
   terminalScreens,
@@ -140,6 +141,12 @@ async function start(): Promise<void> {
   for (const moved of ['mousemove', 'mousedown', 'wheel'] as const) {
     window.addEventListener(moved, noteActivity, { capture: true, passive: true });
   }
+  // Every terminal follows the font size, those off screen and behind a dialog too.
+  store.subscribe((state, before) => {
+    if (state.settings.terminalFontSize !== before.settings.terminalFontSize) {
+      setTerminalFontSize(state.settings.terminalFontSize);
+    }
+  });
   // The focus log is read again whenever the main process says it changed.
   store.subscribe((state, before) => {
     if (state.focus.version !== before.focus.version) {
@@ -154,6 +161,8 @@ async function start(): Promise<void> {
     keepOnlyTerminals(state.sessions.map((session) => session.id));
   });
   const initial = await window.api.state.get();
+  // The terminals that come back start at the size you chose.
+  setTerminalFontSize(initial.settings.terminalFontSize);
   prepareTerminals(initial.sessions.map((session) => session.id));
   store.getState().applyState(initial);
   // The splits there were, now that the sessions they name are known.

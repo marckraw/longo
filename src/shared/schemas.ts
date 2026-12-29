@@ -12,6 +12,7 @@ import {
   LINK_NAME_MAX,
   LINKS_MAX,
 } from './focus.ts';
+import { FONT_SIZE, FONT_SIZE_CHANGES } from './font-size.ts';
 import { LINK_MAX } from './links.ts';
 import { SIDEBAR } from './sidebar.ts';
 import { fromPair, PANES_MAX, SPLITS_MAX } from './split.ts';
@@ -70,6 +71,8 @@ export const settingsSchema = z.object({
   askFocus: z.boolean(),
   /** How long a session may go untouched before its row says so and the sidebar offers to tidy up */
   untouchedAfter: z.enum(UNTOUCHED_AFTER),
+  /** The font size of every terminal, in points */
+  terminalFontSize: z.number().int().min(FONT_SIZE.smallest).max(FONT_SIZE.largest),
 });
 
 /** A session a focus is linked to: its id, and what it was called and which group it was in. */
@@ -216,6 +219,8 @@ export const appCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('show-alone') }),
   /** Move to the pane of the split that lies that way */
   z.object({ type: z.literal('go-to-pane'), to: z.enum(['left', 'right', 'up', 'down']) }),
+  /** Make every terminal's text bigger or smaller, or put it back to its usual size */
+  z.object({ type: z.literal('font-size'), change: z.enum(FONT_SIZE_CHANGES) }),
   /** Go to one session, as clicking its notification does */
   z.object({ type: z.literal('show-session'), id: z.string() }),
   z.object({ type: z.literal('select-session'), index: z.number().int() }),
