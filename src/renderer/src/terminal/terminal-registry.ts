@@ -303,8 +303,14 @@ function fitToPane(id: SessionId, entry: Entry): void {
   }
   entry.fit.fit();
   if (entry.topLine !== null) {
-    scrollToMark(entry.terminal, entry.topLine);
-    entry.topLine = null;
+    // xterm takes in the new height of a line with the next frame. Scrolled before
+    // that, it would land somewhere else.
+    requestAnimationFrame(() => {
+      if (entry.topLine !== null) {
+        scrollToMark(entry.terminal, entry.topLine);
+        entry.topLine = null;
+      }
+    });
   }
   paneSize = { cols: entry.terminal.cols, rows: entry.terminal.rows };
   if (!entry.sized) {
@@ -642,9 +648,9 @@ export function setTerminalFontSize(size: number): void {
   fontSize = size;
   measuredCell = null;
   for (const [id, entry] of entries) {
-    // Scrolled back, you stay at the line you were reading.
-    entry.topLine?.dispose();
-    entry.topLine = markTopLine(entry.terminal);
+    // Scrolled back, you stay at the line you were reading. One still marked has not
+    // been scrolled back to since the last change, so its mark is the one to keep.
+    entry.topLine ??= markTopLine(entry.terminal);
     entry.terminal.options.fontSize = size;
     if (entry.opened && entry.element.isConnected) {
       fitToPane(id, entry);
