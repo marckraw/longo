@@ -196,17 +196,19 @@ test('the terminal is as big as you make it, within its limits, and stays that w
   }
 });
 
-/** The first numbered line on screen, by what the terminal shows. */
-async function firstLineOnScreen(page: Page, id: string): Promise<string> {
+/** The numbered line that starts in the top row of the screen, or nothing if none does. */
+async function lineInTopRow(page: Page, id: string): Promise<string> {
   return page.evaluate((sessionId) => {
-    let first = { line: '', y: Number.POSITIVE_INFINITY };
+    const size = window.qa?.store.getState().settings.terminalFontSize ?? 0;
+    const top = document.querySelector('.xterm-screen')?.getBoundingClientRect().top ?? 0;
     for (let number = 100; number < 400; number++) {
       const point = window.qa?.pointOfTerminalText(sessionId, `line-${number}`);
-      if (point && point.y < first.y) {
-        first = { line: `line-${number}`, y: point.y };
+      // A row is 1.6 times the font size high, and the point is in its middle.
+      if (point && point.y < top + size * 1.6) {
+        return `line-${number}`;
       }
     }
-    return first.line;
+    return '';
   }, id);
 }
 
@@ -222,19 +224,20 @@ test('scrolled back, you stay at the line you were reading when the text changes
     );
     await page.keyboard.press('Enter');
     await expect.poll(() => terminalText(page, id)).toContain('line-399');
-    const atBottom = await firstLineOnScreen(page, id);
+    const atBottom = await lineInTopRow(page, id);
     for (let pages = 0; pages < 4; pages++) {
       await page.keyboard.press('Shift+PageUp');
     }
-    await expect.poll(() => firstLineOnScreen(page, id)).not.toBe(atBottom);
-    const reading = await firstLineOnScreen(page, id);
+    await expect.poll(() => lineInTopRow(page, id)).not.toBe(atBottom);
+    const reading = await lineInTopRow(page, id);
+    expect(reading).not.toBe('');
 
     await menu(app, 'bigger-text', 3);
     await expect.poll(() => fontSize(page)).toBe(16);
-    await expect.poll(() => firstLineOnScreen(page, id)).toBe(reading);
+    await expect.poll(() => lineInTopRow(page, id)).toBe(reading);
     await menu(app, 'smaller-text', 5);
     await expect.poll(() => fontSize(page)).toBe(11);
-    await expect.poll(() => firstLineOnScreen(page, id)).toBe(reading);
+    await expect.poll(() => lineInTopRow(page, id)).toBe(reading);
 
     // Off screen while the size changes, it is at the same line when you come back.
     await page.getByRole('button', { name: 'New session' }).click();
@@ -242,7 +245,7 @@ test('scrolled back, you stay at the line you were reading when the text changes
     await menu(app, 'bigger-text', 4);
     await expect.poll(() => fontSize(page)).toBe(15);
     await row(page, id).click();
-    await expect.poll(() => firstLineOnScreen(page, id)).toBe(reading);
+    await expect.poll(() => lineInTopRow(page, id)).toBe(reading);
   } finally {
     await app.close();
   }

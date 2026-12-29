@@ -149,6 +149,7 @@ test('the time is kept through a restart, and Settings changes it or turns it of
     const choice = (name: string) => dialog.getByRole('button', { name, exact: true });
     await expect(choice('2 days')).toHaveAttribute('aria-pressed', 'true');
     await expect(dialog).toHaveCSS('opacity', '1');
+    await choice('2 days').scrollIntoViewIfNeeded();
     await shot(page, 'untouched-setting');
 
     await choice('1 week').click();
