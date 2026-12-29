@@ -1,6 +1,8 @@
-// Turns tokens.json into the CSS the app's Tailwind theme reads. Run it with
-// `pnpm tokens` after changing a colour. The same tokens.json is what the puls
-// designs use, so a colour is only ever defined in one place.
+// Turns tokens.json into the CSS the app's Tailwind theme reads, and the
+// terminal's colours into plain values for xterm.js, which cannot read CSS
+// variables. Run it with `pnpm tokens` after changing a colour. The same
+// tokens.json is what the puls designs use, so a colour is only ever defined in
+// one place.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -47,21 +49,54 @@ if (light.length !== dark.length || light.some(([name]) => !darkNames.has(name))
   throw new Error('Every colour in tokens.json needs both a light and a dark value');
 }
 
+// The terminal group is only for the terminal, so it is not made a Tailwind colour.
+const isTerminal = ([name]: Colour): boolean => name.startsWith('terminal-');
+const appLight = light.filter((colour) => !isTerminal(colour));
+const appDark = dark.filter((colour) => !isTerminal(colour));
+
 const css = [
   '/* Generated from tokens.json by `pnpm tokens`. Do not edit by hand. */\n',
   block(
     ':root',
-    light.map(([name, hex]) => `--${name}: ${hex};`),
+    appLight.map(([name, hex]) => `--${name}: ${hex};`),
   ),
   block(
     '.dark',
-    dark.map(([name, hex]) => `--${name}: ${hex};`),
+    appDark.map(([name, hex]) => `--${name}: ${hex};`),
   ),
   block(
     '@theme inline',
-    light.map(([name]) => `--color-${name}: var(--${name});`),
+    appLight.map(([name]) => `--color-${name}: var(--${name});`),
   ),
 ].join('\n');
 
 writeFileSync(resolve(root, 'src/renderer/src/styles/tokens.css'), css);
-process.stdout.write(`Wrote ${light.length} colours to src/renderer/src/styles/tokens.css\n`);
+process.stdout.write(`Wrote ${appLight.length} colours to src/renderer/src/styles/tokens.css\n`);
+
+// The terminal draws on surface/terminal in ink, in the colours of its own group.
+const forTerminal = (found: Array<Colour>): Array<string> =>
+  found.flatMap(([name, hex]) =>
+    isTerminal([name, hex]) || name === 'surface-terminal' || name === 'ink'
+      ? [`    ${/^\w+$/.test(name) ? name : `'${name}'`}: '${hex}',`]
+      : [],
+  );
+
+const terminal = [
+  '// Generated from tokens.json by `pnpm tokens`. Do not edit by hand.',
+  '// xterm.js takes plain colours, not CSS variables, so the terminal reads them from here.',
+  '',
+  'export const terminalColours = {',
+  '  light: {',
+  ...forTerminal(light),
+  '  },',
+  '  dark: {',
+  ...forTerminal(dark),
+  '  },',
+  '} as const;',
+  '',
+].join('\n');
+
+writeFileSync(resolve(root, 'src/renderer/src/terminal/terminal-colours.ts'), terminal);
+process.stdout.write(
+  'Wrote the terminal colours to src/renderer/src/terminal/terminal-colours.ts\n',
+);

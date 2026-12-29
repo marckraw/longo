@@ -30,7 +30,7 @@ Other commands:
 | `pnpm check`       | Type-check, lint, check formatting and run the unit tests                           |
 | `pnpm qa`          | Build the app and drive it with Playwright, saving screenshots to `e2e/screenshots` |
 | `pnpm test`        | Unit tests only                                                                     |
-| `pnpm tokens`      | Regenerate the Tailwind colours after changing `tokens.json`                        |
+| `pnpm tokens`      | Regenerate the Tailwind and terminal colours after changing `tokens.json`           |
 | `pnpm icon`        | Make `build/icon.icns` again after changing `build/icon.svg` (needs `librsvg`)      |
 | `pnpm db:generate` | Write a new database migration after changing `src/main/db/schema.ts`               |
 | `pnpm format`      | Format everything with Prettier                                                     |
@@ -98,6 +98,18 @@ e2e            Playwright tests that start the real app.
   and the terminal is told its new size once, when you let go.
 - **Colours** come from `tokens.json`, the same file the designs read. `pnpm tokens`
   turns it into `src/renderer/src/styles/tokens.css`. Light and dark follow macOS.
+- **The terminal's colours** are tokens too: its background is `surface/terminal`, its
+  text and cursor `ink`, and its 16 colours and selection the `terminal` group.
+  xterm.js cannot read CSS variables, so `pnpm tokens` also writes them out as plain
+  values in `src/renderer/src/terminal/terminal-colours.ts`. Red, green, yellow and blue
+  are the colours of failed, done, needs you and working; each bright colour stands out
+  more than its normal one; and every colour but black on dark has a contrast of at
+  least 4.5 on the background. `terminal-theme.test.ts` checks all three.
+- **Contrast in the terminal.** Text a program puts on a background of its own is held
+  to a contrast of 4.5 too: xterm.js makes it lighter or darker until it gets there, so
+  a white FAIL on red can be read in both modes. Only the text changes, never the
+  background. Dim text is held to half that, and box-drawing and Powerline characters
+  keep their colours, so bars and borders are drawn as the program meant them.
 - **Session state** (working, needs you, done) is worked out in `src/shared/session-state.ts`
   from what a terminal can see: which program is in the foreground, whether it is
   printing, and whether it sent a notification.
@@ -468,7 +480,6 @@ Each of these is a [GitHub issue](https://github.com/marckraw/longo/issues).
 - An exact record of what was typed, for the command a restored session is offered. It
   would need the app to hook into the shell. (#22)
 - The terminal's font size is not a setting yet. (#23)
-- The terminal's 16 colours are a first pass, not designed. (#25)
 - Focus shows only inside the window. There is no menu bar item for it. (#26)
 - Tags cannot be renamed or merged, and a session cannot have one. (#27)
 

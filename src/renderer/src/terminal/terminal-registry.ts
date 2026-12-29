@@ -168,6 +168,9 @@ function create(id: SessionId): Entry {
     cursorBlink: true,
     scrollback: 10_000,
     theme: terminalTheme(appearance),
+    // Text under a contrast of 4.5 on its own background, such as white a program puts
+    // on red, is made lighter or darker until it reaches it. The theme's colours reach it already.
+    minimumContrastRatio: 4.5,
     // Option keeps typing letters such as ą and ę; it is not turned into a Meta key.
     macOptionIsMeta: false,
     // A right-click opens the menu and leaves the selection alone. Left to itself
