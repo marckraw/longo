@@ -7,6 +7,7 @@ import { SerializeAddon } from '@xterm/addon-serialize';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
+import type { ITheme } from '@xterm/xterm';
 import { STARTING_SIZE } from '@shared/ipc.ts';
 import type { RestoredSessions, SessionScreen } from '@shared/ipc.ts';
 import { isTerminalReply } from '@shared/terminal-replies.ts';
@@ -648,4 +649,16 @@ export function readTerminalText(id: SessionId): string {
     }
   }
   return lines.join('\n').trimEnd();
+}
+
+/** The colours and the contrast a session's terminal was given. For QA runs. */
+export function terminalLook(
+  id: SessionId,
+): { theme: ITheme | undefined; minimumContrastRatio: number | undefined } | null {
+  const entry = entries.get(id);
+  if (!entry) {
+    return null;
+  }
+  const { theme, minimumContrastRatio } = entry.terminal.options;
+  return { theme, minimumContrastRatio };
 }

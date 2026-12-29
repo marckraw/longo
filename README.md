@@ -107,9 +107,10 @@ e2e            Playwright tests that start the real app.
   least 4.5 on the background. `terminal-theme.test.ts` checks all three.
 - **Contrast in the terminal.** Text a program puts on a background of its own is held
   to a contrast of 4.5 too: xterm.js makes it lighter or darker until it gets there, so
-  a white FAIL on red can be read in both modes. Only the text changes, never the
-  background. Dim text is held to half that, and box-drawing and Powerline characters
-  keep their colours, so bars and borders are drawn as the program meant them.
+  a white FAIL on red can be read in both modes, though two muted shades of one colour
+  can end up the same. Only the text changes, never the background. Dim text asks for
+  half that, before it is dimmed. Box-drawing and Powerline characters are mostly left
+  as they are.
 - **Session state** (working, needs you, done) is worked out in `src/shared/session-state.ts`
   from what a terminal can see: which program is in the foreground, whether it is
   printing, and whether it sent a notification.

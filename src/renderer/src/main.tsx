@@ -18,6 +18,7 @@ import {
   restoreScreens,
   setTerminalAppearance,
   saveChangedScreens,
+  terminalLook,
   terminalScreens,
   writeToTerminal,
 } from './terminal/terminal-registry.ts';
@@ -164,7 +165,7 @@ async function start(): Promise<void> {
 
   if (window.api.qa) {
     // Lets an automated QA run put sessions into fixed states and read the terminal.
-    window.qa = { store, readTerminalText, pointOfTerminalText };
+    window.qa = { store, readTerminalText, pointOfTerminalText, terminalLook };
   }
 
   const root = document.querySelector('#root');

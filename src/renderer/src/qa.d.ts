@@ -1,3 +1,4 @@
+import type { ITheme } from '@xterm/xterm';
 import type { SessionId } from '@shared/types.ts';
 import type { useAppStore } from './store/app-store.ts';
 
@@ -8,6 +9,9 @@ declare global {
       store: typeof useAppStore;
       readTerminalText: (id: SessionId) => string;
       pointOfTerminalText: (id: SessionId, text: string) => { x: number; y: number } | null;
+      terminalLook: (
+        id: SessionId,
+      ) => { theme: ITheme | undefined; minimumContrastRatio: number | undefined } | null;
     };
   }
 }
