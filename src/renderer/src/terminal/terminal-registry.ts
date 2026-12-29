@@ -7,7 +7,7 @@ import { SerializeAddon } from '@xterm/addon-serialize';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
-import type { ITheme } from '@xterm/xterm';
+import type { IMarker, ITheme } from '@xterm/xterm';
 import { FONT_SIZE } from '@shared/font-size.ts';
 import { STARTING_SIZE } from '@shared/ipc.ts';
 import type { RestoredSessions, SessionScreen } from '@shared/ipc.ts';
@@ -19,6 +19,7 @@ import type { SessionSignal } from '@shared/session-state.ts';
 import type { CellSize } from '@shared/split.ts';
 import type { Appearance, SessionId } from '@shared/types.ts';
 import { terminalTheme } from './terminal-theme.ts';
+import { markTopLine, scrollToMark } from './top-line.ts';
 
 interface Entry {
   terminal: Terminal;
@@ -58,6 +59,8 @@ interface Entry {
   shownAt: number;
   /** How much it has taken in since that was last said, in characters */
   takenIn: number;
+  /** The line to keep at the top when it is next fitted, after a new font size, or null */
+  topLine: IMarker | null;
 }
 
 /** A link the pointer is on: where it goes, and where in the window the pointer met it. */
@@ -205,6 +208,7 @@ function create(id: SessionId): Entry {
     webgl: null,
     shownAt: 0,
     takenIn: 0,
+    topLine: null,
   };
   entries.set(id, entry);
 
@@ -298,6 +302,10 @@ function fitToPane(id: SessionId, entry: Entry): void {
     return;
   }
   entry.fit.fit();
+  if (entry.topLine !== null) {
+    scrollToMark(entry.terminal, entry.topLine);
+    entry.topLine = null;
+  }
   paneSize = { cols: entry.terminal.cols, rows: entry.terminal.rows };
   if (!entry.sized) {
     entry.sized = true;
@@ -623,8 +631,9 @@ export function saveChangedScreens(save: (screen: SessionScreen) => void): void 
  * Gives every terminal a font size, whether it is on screen or not; WebGL
  * draws its characters again by itself. Those on screen are fitted to their
  * panes at once, so their programs are told the new columns and rows, and the
- * others when they are next shown. The size of a character is measured again,
- * since how small a pane of a split may be is worked out from it.
+ * others when they are next shown. One scrolled back keeps the line at its top
+ * there through the fit. The size of a character is measured again, since how
+ * small a pane of a split may be is worked out from it.
  */
 export function setTerminalFontSize(size: number): void {
   if (size === fontSize) {
@@ -633,6 +642,9 @@ export function setTerminalFontSize(size: number): void {
   fontSize = size;
   measuredCell = null;
   for (const [id, entry] of entries) {
+    // Scrolled back, you stay at the line you were reading.
+    entry.topLine?.dispose();
+    entry.topLine = markTopLine(entry.terminal);
     entry.terminal.options.fontSize = size;
     if (entry.opened && entry.element.isConnected) {
       fitToPane(id, entry);
