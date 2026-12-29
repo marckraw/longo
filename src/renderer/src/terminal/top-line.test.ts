@@ -47,6 +47,28 @@ describe('keeping the line at the top through a new font size', () => {
     expect(topLine(terminal)).toBe('050');
   });
 
+  it.each([
+    ['has been reset', '\u001Bc'],
+    ['shows a full-screen program', '\u001B[?1049h'],
+  ])('leaves a terminal alone that %s since', async (_what, sequence) => {
+    const terminal = await printed();
+    terminal.scrollToLine(50);
+    const mark = markTopLine(terminal);
+    await new Promise<void>((done) => {
+      terminal.write(sequence, done);
+    });
+    for (let line = 0; line < 60; line++) {
+      await new Promise<void>((done) => {
+        terminal.write(`new ${line}\r\n`, done);
+      });
+    }
+    const before = terminal.buffer.active.viewportY;
+    if (mark) {
+      scrollToMark(terminal, mark);
+    }
+    expect(terminal.buffer.active.viewportY).toBe(before);
+  });
+
   it('leaves a terminal that follows the bottom at the bottom', async () => {
     const terminal = await printed();
     expect(markTopLine(terminal)).toBeNull();

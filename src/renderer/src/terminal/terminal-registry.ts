@@ -306,7 +306,8 @@ function fitToPane(id: SessionId, entry: Entry): void {
     // xterm takes in the new height of a line with the next frame. Scrolled before
     // that, it would land somewhere else.
     requestAnimationFrame(() => {
-      if (entry.topLine !== null) {
+      // The session may have been closed in between.
+      if (entry.topLine !== null && entries.get(id) === entry) {
         scrollToMark(entry.terminal, entry.topLine);
         entry.topLine = null;
       }

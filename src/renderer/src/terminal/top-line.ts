@@ -18,7 +18,11 @@ export function markTopLine(terminal: Terminal): IMarker | null {
   while (row > 0 && buffer.getLine(row)?.isWrapped === true) {
     row -= 1;
   }
-  return terminal.registerMarker(row - buffer.baseY - buffer.cursorY);
+  const mark = terminal.registerMarker(row - buffer.baseY - buffer.cursorY);
+  // Reset, or behind a full-screen program, the terminal no longer shows that line.
+  const heard = terminal.buffer.onBufferChange(() => mark.dispose());
+  mark.onDispose(() => heard.dispose());
+  return mark;
 }
 
 /** Scrolls a marked line back to the top, if it is still there, and lets the mark go. */
