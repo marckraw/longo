@@ -127,9 +127,10 @@ export interface SessionManager {
    * Ends every session and resolves once their shells have gone. The app must
    * wait for this before it quits: a shell that reports its exit while the app
    * is already shutting down crashes the shell bridge. Sessions ended this way
-   * stay saved, so they come back when the app next starts.
+   * stay saved, so they come back when the app next starts. It does not wait for
+   * ever: it resolves with how many shells were still there when it gave up.
    */
-  closeAll: () => Promise<void>;
+  closeAll: () => Promise<number>;
 }
 
 const POLL_MS = 1500;
@@ -208,7 +209,15 @@ function shellEnvironment() {
   };
 }
 
-export function createSessionManager(events: SessionEvents): SessionManager {
+export interface SessionManagerOptions {
+  /** Leaves a shell alone that does not end when asked to, so a QA run can see what quitting does then */
+  sparesStubborn: boolean;
+}
+
+export function createSessionManager(
+  events: SessionEvents,
+  { sparesStubborn }: SessionManagerOptions = { sparesStubborn: false },
+): SessionManager {
   const sessions = new Map<SessionId, LiveSession>();
   /** Called once the last session has gone, while the app is waiting to quit */
   let whenEmpty: (() => void) | null = null;
@@ -723,24 +732,25 @@ export function createSessionManager(events: SessionEvents): SessionManager {
     },
 
     closeAll: () =>
-      new Promise<void>((resolve) => {
+      new Promise<number>((resolve) => {
         closing = true;
         clearInterval(timer);
         if (sessions.size === 0) {
-          resolve();
+          resolve(0);
           return;
         }
-        whenEmpty = resolve;
+        const finish = (): void => resolve(sessions.size);
+        whenEmpty = finish;
         for (const session of sessions.values()) {
           session.pty.kill();
         }
         // A shell that ignores the polite request is stopped outright, and quitting never waits for ever.
         setTimeout(() => {
-          for (const session of sessions.values()) {
+          for (const session of sparesStubborn ? [] : sessions.values()) {
             session.pty.kill('SIGKILL');
           }
         }, STUBBORN_SHELL_MS);
-        setTimeout(resolve, GIVE_UP_MS);
+        setTimeout(finish, GIVE_UP_MS);
       }),
   };
 }
