@@ -429,7 +429,13 @@ A release is a version tag on a commit `main` has, with its notes in `CHANGELOG.
    `pnpm version` stops when `CHANGELOG.md` has no notes for the new version, so a
    forgotten section costs nothing. Merge the pull request when its check is green.
 
-3. **Run the QA as the build machine will**: `LONGO_QA_SCALE=1 pnpm qa`, on `main`.
+3. **Run the QA as the build machine will**, on `main`: its screen is not Retina and its
+   shell is bash.
+
+   ```sh
+   SHELL=/bin/bash LONGO_QA_SCALE=1 pnpm qa
+   ```
+
 4. **Tag `main` and push the tag.**
 
    ```sh

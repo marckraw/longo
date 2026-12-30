@@ -32,13 +32,11 @@ export interface LaunchOptions {
  * shells are still starting, and would otherwise kill whatever your files run,
  * half way: pyenv, for one, then leaves a lock that holds up every new shell on
  * this Mac for a minute. It also keeps you out of the pictures, which are public:
- * the prompt names neither you nor your Mac, and the stand-in agents are found by
- * name, so a test never types where this repository is.
+ * the prompt names neither you nor your Mac.
  */
 function shellSetup(): string {
   const folder = mkdtempSync(join(tmpdir(), 'longo-qa-zsh-'));
-  const fixtures = join(root, 'e2e', 'fixtures');
-  writeFileSync(join(folder, '.zshrc'), `PS1='%1~ %# '\npath+=('${fixtures}')\n`);
+  writeFileSync(join(folder, '.zshrc'), "PS1='%1~ %# '\n");
   return folder;
 }
 
@@ -66,6 +64,9 @@ export async function launch(options: LaunchOptions = {}): Promise<RunningApp> {
       LONGO_USER_DATA: dataFolder,
       LONGO_APPEARANCE: options.appearance ?? 'dark',
       ZDOTDIR: shellSetup(),
+      // The stand-in agents are started by name, so no picture shows where this
+      // repository is. Whatever the shell: the machine that builds a release has bash.
+      PATH: `${process.env['PATH'] ?? '/usr/bin:/bin'}:${join(root, 'e2e', 'fixtures')}`,
       ...options.env,
     },
   });
