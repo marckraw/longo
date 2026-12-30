@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  claudeStart,
   codexResume,
   isConversationId,
   offeredNotice,
@@ -87,6 +88,26 @@ describe('what a restored session gets back', () => {
     expect(codexResume('abc; rm -rf ~')).toBe('codex resume');
   });
 
+  it('starts an agent again with the options it had', () => {
+    const started = 'claude --model opus --dangerously-skip-permissions fix the build';
+    const resumed = `claude --resume ${id} --model opus --dangerously-skip-permissions`;
+    expect(restoreAction({ conversation: id, running: started }, true).run).toBe(resumed);
+    expect(restoreAction({ conversation: id, running: started }, false).offer).toBe(resumed);
+    // The one after that restart finds the command the app typed, and keeps to it.
+    expect(restoreAction({ conversation: id, running: resumed }, true).run).toBe(resumed);
+
+    const kept = codexResume(codex, 'codex -m gpt-5.5 --search fix the build');
+    expect(kept).toBe(`codex resume ${codex} -m gpt-5.5 --search`);
+    expect(restoreAction({ conversation: null, running: kept }, true).run).toBe(kept);
+    expect(codexResume(null, 'codex --search')).toBe('codex resume --search');
+    expect(restoreAction({ conversation: null, running: 'codex resume --search' }, true).run).toBe(
+      'codex resume --search',
+    );
+    expect(claudeStart(`${started} ${'x'.repeat(500)}`)).toBe(
+      'claude --model opus --dangerously-skip-permissions',
+    );
+  });
+
   it('only offers an agent when agents are not to be resumed', () => {
     expect(restoreAction({ conversation: id, running: 'claude' }, false)).toEqual({
       run: null,
@@ -107,6 +128,9 @@ describe('what a restored session gets back', () => {
     expect(
       restoreAction({ conversation: null, running: 'codex resume x; rm -rf ~' }, true),
     ).toEqual({ run: null, offer: 'codex resume x; rm -rf ~' });
+    expect(
+      restoreAction({ conversation: null, running: `codex resume ${codex} --search; ls` }, true),
+    ).toEqual({ run: null, offer: `codex resume ${codex} --search; ls` });
     expect(restoreAction({ conversation: null, running: 'claude' }, true)).toEqual({
       run: null,
       offer: 'claude',
@@ -159,7 +183,7 @@ describe('resumeCommand', () => {
   });
 
   it('quotes a stand-in for the agent, whatever its path', () => {
-    expect(resumeCommand(id, "/tmp/it's here/claude")).toBe(
+    expect(resumeCommand(id, null, "/tmp/it's here/claude")).toBe(
       String.raw`'/tmp/it'\''s here/claude' --resume ${id}`,
     );
   });

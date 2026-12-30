@@ -12,7 +12,8 @@
 #                                 and nothing else is printed until a key is pressed.
 #                                 Then the turn ends, and the next key leaves.
 #
-# Otherwise it waits for one keypress, then leaves.
+# Otherwise it waits for one keypress, then leaves. It takes options after those, and
+# says which it was given.
 
 # It writes where CODEX_HOME says and nowhere else, so a run can never leave a
 # file among the conversations of the real Codex.
@@ -21,9 +22,12 @@ if [ -z "$CODEX_HOME" ]; then
   exit 1
 fi
 
-# The app names a program by how it was started, so start again under the name "codex".
+# The app names a program by how it was started, so start again as a command named "codex":
+# a file in a bin folder that an interpreter runs, as npm installs one.
 if [ -z "$FAKE_CODEX" ]; then
-  FAKE_CODEX=1 exec -a codex /bin/bash "$0" "$@"
+  mkdir -p "$CODEX_HOME/bin"
+  ln -sf "$0" "$CODEX_HOME/bin/codex"
+  FAKE_CODEX=1 exec "$CODEX_HOME/bin/codex" "$@"
 fi
 
 if [ "$1" = wait ]; then
@@ -40,6 +44,7 @@ fi
 
 if [ "$1" = resume ] && [ -n "$2" ]; then
   conversation=$2
+  shift 2
   echo "Fake Codex resumed conversation $conversation"
 elif [ "$1" = resume ]; then
   conversation=
@@ -48,6 +53,8 @@ else
   conversation=$(uuidgen | tr 'A-Z' 'a-z')
   echo "Fake Codex started conversation $conversation"
 fi
+
+echo "with options: $*"
 
 if [ -n "$conversation" ]; then
   day="$CODEX_HOME/sessions/$(date +%Y/%m/%d)"

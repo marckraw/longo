@@ -3,6 +3,7 @@
 // sidebar, under the same name, in the same folder, showing what it showed. If
 // it held an agent, the agent can be started again with the conversation it had.
 
+import { readAgentOptions } from './agent-options.ts';
 import { fitToType, shellWord } from './running-command.ts';
 import type { GroupId, SessionId } from './types.ts';
 
@@ -19,7 +20,7 @@ export interface RestorableSession {
   /**
    * What it had in the foreground when it was last seen, as it would be typed,
    * or null if its shell was idle. For Codex this is the command that resumes
-   * its conversation.
+   * its conversation. An agent's options are read from it.
    */
   running: string | null;
 }
@@ -59,28 +60,52 @@ export function isConversationId(value: string): boolean {
 
 /**
  * What to type into a restored session's shell to get its Claude Code back
- * with the conversation it had, or null if it had none. `program` is how the
- * agent is started, for runs that put a stand-in in its place.
+ * with the conversation it had, or null if it had none. `running` is the
+ * command it was running with, for its options. `program` is how the agent is
+ * started, for runs that put a stand-in in its place.
  */
-export function resumeCommand(conversation: string | null, program = 'claude'): string | null {
+export function resumeCommand(
+  conversation: string | null,
+  running: string | null = null,
+  program = 'claude',
+): string | null {
   if (conversation === null || !isConversationId(conversation)) {
     return null;
   }
   const started = program === 'claude' ? program : shellWord(program);
-  return `${started} --resume ${conversation}`;
+  const { options } = readAgentOptions('claude', running ?? '');
+  return [started, '--resume', conversation, ...options].join(' ');
 }
 
-const CODEX_RESUME = /^codex resume(?: (?<conversation>[A-Za-z0-9][A-Za-z0-9-]{7,63}))?$/;
+const CODEX_RESUME = /^codex resume(?: (?<conversation>[A-Za-z0-9][A-Za-z0-9-]{7,63}))?(?= -|$)/;
 
 /**
  * The command that brings a Codex back: with its conversation when that is
- * known, and otherwise bare, which makes Codex show its own list of the
- * conversations in the folder.
+ * known, and otherwise without, which makes Codex show its own list of the
+ * conversations in the folder. `running` is the command it was running with,
+ * for its options.
  */
-export function codexResume(conversation: string | null): string {
-  return conversation !== null && isConversationId(conversation)
-    ? `codex resume ${conversation}`
-    : 'codex resume';
+export function codexResume(conversation: string | null, running = ''): string {
+  const { options } = readAgentOptions('codex', running);
+  const known = conversation !== null && isConversationId(conversation) ? [conversation] : [];
+  return ['codex', 'resume', ...known, ...options].join(' ');
+}
+
+/**
+ * The command that resumes a Codex, if that is what was kept. Only a line that
+ * is understood to its end is ever run: it is typed into a shell.
+ */
+function keptCodex(running: string | null): string | null {
+  const resumes = running === null ? null : CODEX_RESUME.exec(running);
+  if (running === null || resumes === null || !readAgentOptions('codex', running).whole) {
+    return null;
+  }
+  return codexResume(resumes.groups?.['conversation'] ?? null, running);
+}
+
+/** The command that starts a Claude Code the way `running` did, without what it was asked. */
+export function claudeStart(running: string): string {
+  return ['claude', ...readAgentOptions('claude', running).options].join(' ');
 }
 
 /** How the agents are started, for runs that put stand-ins in their place. */
@@ -109,13 +134,10 @@ export function restoreAction(
   resumeAgents: boolean,
   programs: AgentPrograms = {},
 ): RestoreAction {
-  const claude = resumeCommand(session.conversation, programs.claude);
+  const claude = resumeCommand(session.conversation, session.running, programs.claude);
   const running = session.running === null ? null : fitToType(session.running);
-  // Only a command of exactly this shape is ever run: it is typed into a shell.
   const codex =
-    running !== null && CODEX_RESUME.test(running)
-      ? running.replace(/^codex/, shellWord(programs.codex ?? 'codex'))
-      : null;
+    keptCodex(running)?.replace(/^codex/, () => shellWord(programs.codex ?? 'codex')) ?? null;
   const agent = claude ?? codex;
   if (agent !== null) {
     return resumeAgents ? { run: agent, offer: null } : { run: null, offer: agent };

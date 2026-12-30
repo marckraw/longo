@@ -9,8 +9,8 @@ import type { IPty } from 'node-pty';
 import { STARTING_SIZE } from '@shared/ipc.ts';
 import type { TerminalSize } from '@shared/ipc.ts';
 import { tidySessionName } from '@shared/session-labels.ts';
-import { typedCommand } from '@shared/running-command.ts';
-import { codexResume } from '@shared/session-restore.ts';
+import { fitToType, shortCommand } from '@shared/running-command.ts';
+import { claudeStart, codexResume } from '@shared/session-restore.ts';
 import type { RestorableSession, RestoreAction } from '@shared/session-restore.ts';
 import type { GroupId, SessionId, SessionInfo } from '@shared/types.ts';
 import { log } from '../logger.ts';
@@ -32,8 +32,10 @@ interface LiveSession {
   conversation: string | null;
   /** What it has in the foreground, as it would be typed, or null while its shell is idle */
   running: string | null;
-  /** The program and command line `running` was worked out from, so it is worked out once */
+  /** The program and command line `command` was worked out from, so it is worked out once */
   runningFrom: string;
+  /** The program last seen in the foreground, written the short way, whatever its length */
+  command: string;
   /**
    * A command that was typed at its prompt after a restart and left for you.
    * It stays what the session "was running" until you press Enter or clear the line.
@@ -326,6 +328,7 @@ export function createSessionManager(
       // Kept as it was until the new shell has been looked at.
       running,
       runningFrom: '',
+      command: '',
       offered: null,
       resumingUntil: 0,
       agentSeen: false,
@@ -407,16 +410,23 @@ export function createSessionManager(
       // for you, or is still on its way there.
       return starting ? session.running : session.offered;
     }
-    if (name === CODEX) {
-      const held = codexHeld.get(session.info.id);
-      return codexResume(held === undefined ? namedConversation(leader.commandLine) : held);
-    }
     const from = `${leader.pid} ${leader.commandLine}`;
     if (from !== session.runningFrom) {
       session.runningFrom = from;
-      return typedCommand(leader, (path) => isFile(isAbsolute(path) ? path : join(cwd, path)));
+      session.command = shortCommand(leader, (path) =>
+        isFile(isAbsolute(path) ? path : join(cwd, path)),
+      );
     }
-    return session.running;
+    if (name === CODEX) {
+      const held = codexHeld.get(session.info.id);
+      const conversation = held === undefined ? namedConversation(leader.commandLine) : held;
+      return codexResume(conversation, session.command);
+    }
+    if (name === RESUMABLE_AGENT) {
+      // Started with a prompt too long to type again, it still has its options.
+      return fitToType(session.command) ?? claudeStart(session.command);
+    }
+    return fitToType(session.command);
   };
 
   /** When every session's folder was last read. */

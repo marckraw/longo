@@ -364,7 +364,7 @@ two ways.
 - **An agent the app knows how to resume is run again.** A session that was running
   Claude Code or Codex starts it again with its conversation: the app types
   `claude --resume <conversation>` or `codex resume <conversation>` into the new shell
-  once the shell is ready. Such a session starts with a clean screen, because the agent
+  once the shell is ready, with the options the agent was started with. Such a session starts with a clean screen, because the agent
   draws its conversation again. Resume agents can be switched off in Settings (Command
   comma); the command is then typed and left, as for any other program.
 - **Any other program is offered, never run.** Its command is typed at the new prompt
@@ -401,10 +401,19 @@ reason it is shown and not run.
   recently since that Codex started. With two in the same folder there is no telling
   them apart: each has only the conversation its own command line names, and otherwise
   comes back with `codex resume`, which makes Codex show its list for the folder.
+- An agent's options are read from its command line: the model, the effort, the
+  permission mode or sandbox, a profile and the like, and the ones that skip permission
+  prompts, if that is how you started it. The full list is in
+  `src/shared/agent-options.ts`. The line is read from the left and only as far as it is
+  understood, because macOS has it without quotes and a prompt that mentions an option
+  looks like that option. So options after a prompt, or after one that is not on the
+  list, are not kept. What you changed while the agent ran is not on its command line:
+  it comes back the way it was started.
 - Only what is in the foreground when the app quits comes back: not what a shell runs
-  in the background, and not the options an agent was started with.
+  in the background.
 
-The rules are in `src/shared/session-restore.ts` and `src/shared/running-command.ts`, the
+The rules are in `src/shared/session-restore.ts`, `src/shared/agent-options.ts` and
+`src/shared/running-command.ts`, the
 saving in `src/main/db/sessions-repo.ts`, putting a screen back in
 `src/renderer/src/terminal/terminal-registry.ts`, and reading an agent's conversation in
 `src/main/sessions/claude-conversations.ts` and `src/main/sessions/codex-conversations.ts`.
@@ -500,8 +509,7 @@ Each of these is a [GitHub issue](https://github.com/marckraw/longo/issues).
 - The records of Codex and Antigravity conversations. Their toolkits are what the agent
   answers, not what a running conversation was given. (#18)
 - A third step in a split's layout: a pane of a column split sideways again. (#19)
-- Resuming any agent but Claude Code and Codex, or with the options it was started
-  with. (#21)
+- Resuming any agent but Claude Code and Codex. (#21)
 - An exact record of what was typed, for the command a restored session is offered. It
   would need the app to hook into the shell. (#22)
 - Focus shows only inside the window. There is no menu bar item for it. (#26)

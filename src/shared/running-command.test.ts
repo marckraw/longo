@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { commandName, fitToType, programOf, shellWord, typedCommand } from './running-command.ts';
+import { commandName, fitToType, programOf, shellWord, shortCommand } from './running-command.ts';
+import type { ForegroundProgram } from './running-command.ts';
+
+/** A program as it is offered at a prompt again. */
+const typedCommand = (
+  program: ForegroundProgram,
+  isFile: (path: string) => boolean,
+): string | null => fitToType(shortCommand(program, isFile));
 
 const FNM = '/Users/me/Library/Application Support/fnm/node-versions/v24/installation';
 const files = new Set([
