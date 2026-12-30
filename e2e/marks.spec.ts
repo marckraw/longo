@@ -9,7 +9,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { launch, selectedSessionId, shot, terminalText } from './app.ts';
 
-const fakeAgent = join(import.meta.dirname, 'fixtures', 'fake-agent.sh');
+const fakeAgent = 'fake-agent.sh';
 
 const row = (page: Page, id: string) => page.locator(`[data-session-row="${id}"]`);
 const marker = (page: Page, id: string) => row(page, id).locator('[data-mark]');
@@ -61,7 +61,7 @@ test('a row is marked for what runs in it: a shell, a command, or an agent by it
     await expect(row(page, id)).toContainText('Idle in');
 
     // An agent: its own mark, in the colour of its state. It needs you, then it is done.
-    await run(page, `'${fakeAgent}' prompt`);
+    await run(page, `${fakeAgent} prompt`);
     await expect(marker(page, id)).toHaveAttribute('data-mark', 'claude');
     await expect(marker(page, id)).toHaveAttribute('data-state', 'working');
     await expect(row(page, id).getByRole('img', { name: 'Claude Code, working' })).toBeVisible();
