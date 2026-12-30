@@ -4,6 +4,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { _electron as electron } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import type { SessionState, SessionStatus } from '../src/shared/session-state.ts';
@@ -12,6 +13,9 @@ import '../src/renderer/src/qa.d.ts';
 
 export const root = resolve(import.meta.dirname, '..');
 export const screenshots = join(root, 'e2e', 'screenshots');
+
+/** More than quitting ever takes: shells get two seconds, and the window one or so. */
+const CLOSE_MS = 20_000;
 
 export interface RunningApp {
   app: ElectronApplication;
@@ -86,6 +90,22 @@ export async function launch(options: LaunchOptions = {}): Promise<RunningApp> {
     app.process().kill('SIGKILL');
     throw new Error(`The app did not open its window. Its log:\n${mainLog}`, { cause: error });
   }
+
+  // Closing waits for the app to end, for ever if it does not. So that a test
+  // says so, and how far the app got, it is given a time here.
+  const close = app.close.bind(app);
+  app.close = async () => {
+    const waiting = new AbortController();
+    const closed = await Promise.race([
+      close().then(() => true),
+      wait(CLOSE_MS, false, { signal: waiting.signal }).catch(() => false),
+    ]);
+    waiting.abort();
+    if (!closed) {
+      app.process().kill('SIGKILL');
+      throw new Error(`The app did not quit within ${CLOSE_MS / 1000} s. Its log:\n${mainLog}`);
+    }
+  };
   return { app, page, dataFolder };
 }
 

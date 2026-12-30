@@ -46,6 +46,7 @@ import { createFocusStore } from './focus-store.ts';
 import { createGroupsStore } from './groups-store.ts';
 import { createSettingsStore } from './settings-store.ts';
 import { currentState, registerIpc } from './ipc.ts';
+import { takeLastSteps } from './last-steps.ts';
 import { log } from './logger.ts';
 import { installMenu } from './menu.ts';
 import { createSessionManager } from './sessions/session-manager.ts';
@@ -62,6 +63,8 @@ const standInAgent = qaEnabled ? process.env['LONGO_QA_CLAUDE'] : undefined;
 const standInCodex = qaEnabled ? process.env['LONGO_QA_CODEX'] : undefined;
 // A QA run asks stand-in agents for their skills and servers, or none at all: never your own.
 const standInAgents = qaEnabled ? (process.env['LONGO_QA_AGENTS'] ?? null) : undefined;
+// A QA run can have shells that nothing ends, to see that the app quits without them.
+const spareShells = qaEnabled && process.env['LONGO_QA_SPARE_SHELLS'] === '1';
 // QA screenshots are taken at one pixel per point, so they can be laid over the designs.
 if (qaEnabled) {
   app.commandLine.appendSwitch('force-device-scale-factor', '1');
@@ -294,20 +297,23 @@ async function start(): Promise<void> {
     );
   // Open sessions are kept as they change, so they come back after a restart,
   // a crash included. A failed write costs only that: the session carries on.
-  const sessions = createSessionManager({
-    onData: (id: SessionId, data: string) => send(channels.sessionData, id, data),
-    onChange: announce,
-    onSave: (session) => {
-      saveSession(database.db, session).catch((error: unknown) =>
-        log.warn('Could not save a session', error),
-      );
+  const sessions = createSessionManager(
+    {
+      onData: (id: SessionId, data: string) => send(channels.sessionData, id, data),
+      onChange: announce,
+      onSave: (session) => {
+        saveSession(database.db, session).catch((error: unknown) =>
+          log.warn('Could not save a session', error),
+        );
+      },
+      onEnd: (id) => {
+        deleteSavedSession(database.db, id).catch((error: unknown) =>
+          log.warn('Could not forget a session that ended', error),
+        );
+      },
     },
-    onEnd: (id) => {
-      deleteSavedSession(database.db, id).catch((error: unknown) =>
-        log.warn('Could not forget a session that ended', error),
-      );
-    },
-  });
+    { sparesStubborn: spareShells },
+  );
 
   const toolkits = await startToolkits({
     dataFolder: app.getPath('userData'),
@@ -329,6 +335,8 @@ async function start(): Promise<void> {
 
   let readyToQuit = false;
   let ending: Promise<void> | null = null;
+  /** The shells that were still there when the app stopped waiting for them */
+  let shellsLeft = 0;
 
   const keepScreens = async (screens: Array<SessionScreen>): Promise<void> => {
     if (readyToQuit) {
@@ -346,19 +354,44 @@ async function start(): Promise<void> {
   const endEverything = (): Promise<void> => {
     ending ??= (async () => {
       clearInterval(focusTimer);
-      await saveFocusSeenAt(database.db, Date.now()).catch((error: unknown) =>
-        log.warn('Could not note when the app quit', error),
-      );
-      toolkits.stop();
-      const screens = await collectScreens();
-      if (screens) {
-        await keepScreens(screens);
-      }
-      await sessions.closeAll();
-      database.close();
+      await takeLastSteps([
+        { name: 'note the time', take: () => saveFocusSeenAt(database.db, Date.now()) },
+        { name: 'stop asking the agents', take: () => toolkits.stop() },
+        {
+          name: 'save what the terminals show',
+          take: async () => {
+            const screens = await collectScreens();
+            if (screens) {
+              await keepScreens(screens);
+            }
+          },
+        },
+        {
+          name: 'end the shells',
+          take: async () => {
+            shellsLeft = await sessions.closeAll();
+          },
+        },
+        { name: 'close the database', take: () => database.close() },
+      ]);
       readyToQuit = true;
     })();
     return ending;
+  };
+
+  /**
+   * Quits once everything is saved. The shell bridge waits for every shell as
+   * the app is taken down, for ever if one does not end. So if one is left, the
+   * app ends itself as the last thing it does, and leaves that wait out.
+   */
+  const quitForGood = (): void => {
+    if (shellsLeft > 0) {
+      app.once('quit', () => {
+        log.warn(`Quitting without waiting for shells that did not end: ${shellsLeft}`);
+        process.kill(process.pid, 'SIGKILL');
+      });
+    }
+    app.quit();
   };
 
   // The running focus is looked at every couple of seconds, to say that its
@@ -579,7 +612,7 @@ async function start(): Promise<void> {
       return;
     }
     event.preventDefault();
-    void endEverything().then(() => app.quit());
+    void endEverything().then(quitForGood);
   });
 }
 

@@ -2,6 +2,10 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.12.1
+
+- **longo. quits even when a shell will not end.** Now and then the app could stay open for good after you quit it, waiting for a shell that did not go away, or because something could not be saved at the last moment. It now saves what it can, gives the shells two seconds as before, and quits.
+
 ## 0.12.0
 
 - **Jump finds a session by what its terminal says.** You often remember what a session printed and not which one it was. Now Command K also looks through the text of every terminal, as far back as it goes, from three letters on. Sessions found by name come first, as before; under them, In the terminal, are those that only say it, each with the newest line that does. Enter goes to the session and to that line, with what you typed selected in it. When no name matches, starting a session by that name is still offered, last in the list.
