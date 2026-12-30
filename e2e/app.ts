@@ -1,7 +1,7 @@
 // Starts the built app for a QA run: a throwaway data folder, a fixed
 // appearance, and a window kept off screen so it does not interrupt anyone.
 
-import { mkdtempSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron } from '@playwright/test';
@@ -27,6 +27,21 @@ export interface LaunchOptions {
   env?: Record<string, string>;
 }
 
+/**
+ * The setup zsh starts with, instead of your own. A run closes the app while its
+ * shells are still starting, and would otherwise kill whatever your files run,
+ * half way: pyenv, for one, then leaves a lock that holds up every new shell on
+ * this Mac for a minute. It also keeps you out of the pictures, which are public:
+ * the prompt names neither you nor your Mac, and the stand-in agents are found by
+ * name, so a test never types where this repository is.
+ */
+function shellSetup(): string {
+  const folder = mkdtempSync(join(tmpdir(), 'longo-qa-zsh-'));
+  const fixtures = join(root, 'e2e', 'fixtures');
+  writeFileSync(join(folder, '.zshrc'), `PS1='%1~ %# '\npath+=('${fixtures}')\n`);
+  return folder;
+}
+
 export async function launch(options: LaunchOptions = {}): Promise<RunningApp> {
   const dataFolder = options.dataFolder ?? mkdtempSync(join(tmpdir(), 'longo-qa-'));
   mkdirSync(screenshots, { recursive: true });
@@ -50,11 +65,7 @@ export async function launch(options: LaunchOptions = {}): Promise<RunningApp> {
       LONGO_HIDDEN: '1',
       LONGO_USER_DATA: dataFolder,
       LONGO_APPEARANCE: options.appearance ?? 'dark',
-      // zsh starts without your own setup files. A run closes the app while its
-      // shells are still starting, and would otherwise kill whatever those files
-      // run, half way: pyenv, for one, then leaves a lock that holds up every new
-      // shell on this Mac for a minute.
-      ZDOTDIR: mkdtempSync(join(tmpdir(), 'longo-qa-zsh-')),
+      ZDOTDIR: shellSetup(),
       ...options.env,
     },
   });

@@ -9,8 +9,8 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { launch, selectedSessionId, shot } from './app.ts';
 
-const fakeAgent = join(import.meta.dirname, 'fixtures', 'fake-agent.sh');
-const fakeCodex = join(import.meta.dirname, 'fixtures', 'fake-codex.sh');
+const fakeAgent = 'fake-agent.sh';
+const fakeCodex = 'fake-codex.sh';
 
 async function status(page: Page, id: string): Promise<{ state: string; agent: boolean }> {
   return page.evaluate((sessionId) => {
@@ -24,7 +24,7 @@ type AgentMode = 'prompt' | 'notify' | 'fail' | 'die' | 'leave';
 async function startAgent(page: Page, mode: AgentMode): Promise<string> {
   const id = await selectedSessionId(page);
   await page.locator('[data-terminal-host]').click();
-  await page.keyboard.type(`'${fakeAgent}' ${mode}`);
+  await page.keyboard.type(`${fakeAgent} ${mode}`);
   await page.keyboard.press('Enter');
   return id;
 }
@@ -167,7 +167,7 @@ test('an agent that goes quiet in the middle of a turn is still working, while i
     const id = await selectedSessionId(page);
     const row = page.locator(`[data-session-row="${id}"]`);
     await page.locator('[data-terminal-host]').click();
-    await page.keyboard.type(`'${fakeCodex}' wait`);
+    await page.keyboard.type(`${fakeCodex} wait`);
     await page.keyboard.press('Enter');
     await expect.poll(() => status(page, id)).toEqual({ state: 'working', agent: true });
     await expect(row.locator('[data-mark]')).toHaveAttribute('data-mark', 'codex');

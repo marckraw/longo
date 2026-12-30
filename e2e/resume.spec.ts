@@ -9,7 +9,7 @@ import { expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { launch, selectedSessionId, shot, terminalText } from './app.ts';
 
-const fakeClaude = join(import.meta.dirname, 'fixtures', 'fake-claude.sh');
+const fakeClaude = 'fake-claude.sh';
 const NOTICE = 'Restored. Above is this session as it was on';
 
 function row(page: Page, id: string) {
@@ -60,7 +60,7 @@ test('an agent that was running is resumed after a restart, unless Settings says
   const id = await selectedSessionId(first.page);
   await expect.poll(() => terminalText(first.page, id)).not.toBe('');
   await first.page.locator('[data-terminal-host]').click();
-  await first.page.keyboard.type(`'${fakeClaude}'`);
+  await first.page.keyboard.type(fakeClaude);
   await first.page.keyboard.press('Enter');
   const started = /started conversation (?<conversation>[0-9a-f-]{36})/;
   await expect.poll(() => terminalText(first.page, id)).toMatch(started);

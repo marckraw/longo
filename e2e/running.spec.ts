@@ -10,7 +10,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { launch, selectedSessionId, shot, terminalText } from './app.ts';
 
-const fakeCodex = join(import.meta.dirname, 'fixtures', 'fake-codex.sh');
+const fakeCodex = 'fake-codex.sh';
 const NOTICE = 'Restored. Above is this session as it was on';
 const OFFER = 'It was running sleep 300. Press Enter to run it again.';
 
@@ -113,7 +113,7 @@ test('Codex is resumed with the conversation it had', async () => {
 
   const first = await launch({ env });
   const id = await selectedSessionId(first.page);
-  await type(first.page, id, `'${fakeCodex}'`);
+  await type(first.page, id, fakeCodex);
   const started = /started conversation (?<conversation>[0-9a-f-]{36})/;
   await expect.poll(() => terminalText(first.page, id)).toMatch(started);
   const conversation = started.exec(await terminalText(first.page, id))?.groups?.['conversation'];
