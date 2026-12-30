@@ -1,5 +1,5 @@
 import { Plus, Search } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { rowMark } from '@shared/agents.ts';
 import { jumpList } from '@shared/jump.ts';
@@ -7,12 +7,14 @@ import type { JumpRow, JumpSession, Marked } from '@shared/jump.ts';
 import { sessionDetail, sessionName, shortFolder } from '@shared/session-labels.ts';
 import { initialStatus } from '@shared/session-state.ts';
 import { otherSessions, shownSplit } from '@shared/split.ts';
+import { terminalQuery } from '@shared/terminal-text.ts';
 import type { SessionId } from '@shared/types.ts';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { jumpTo, startNamedSession } from '@/lib/actions.ts';
 import type { JumpHow } from '@/lib/actions.ts';
 import { cn } from '@/lib/utils';
 import { orderedSessions, useAppStore } from '@/store/app-store.ts';
+import { terminalTexts } from '@/terminal/terminal-registry.ts';
 import { StateMarker } from './StateMarker.tsx';
 
 /** A text with the letters that matched in the focus colour. */
@@ -114,12 +116,17 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
       current: session.id === selectedId,
     };
   });
-  const sections = jumpList(listed, typed);
+  // Read when there is first enough to look for, and kept while you type on.
+  const searches = terminalQuery(typed) !== null;
+  const texts = useMemo(() => (searches ? terminalTexts() : undefined), [searches]);
+  const sections = jumpList(listed, typed, texts);
   const rows = sections.flatMap((section) => section.rows);
   const name = typed.trim();
-  // With nothing found there is one thing left to offer: a session by that name.
-  const count = rows.length === 0 ? 1 : rows.length;
+  // With no session by that name there is one more thing to offer: starting it.
+  const offersStart = rows.every((row) => row.shows === 'said');
+  const count = rows.length + (offersStart ? 1 : 0);
   const at = Math.min(chosen, count - 1);
+  const starts = at === rows.length;
 
   // Return goes to the session, and its split comes with it. Opened from a
   // pane's name in a split, Return puts it in that pane instead. Option Return
@@ -128,7 +135,7 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
 
   const take = (row: JumpRow | undefined, how: JumpHow): void => {
     if (row) {
-      void jumpTo(row.id, how);
+      void jumpTo(row.id, how, row.shows === 'said' ? name : null);
     } else if (name !== '') {
       void startNamedSession(name);
     }
@@ -154,7 +161,7 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
   };
 
   // Where each section's rows start in the one list the arrow keys move through.
-  const starts = sections.map((_section, sectionIndex) =>
+  const firsts = sections.map((_section, sectionIndex) =>
     sections.slice(0, sectionIndex).reduce((sum, earlier) => sum + earlier.rows.length, 0),
   );
   return (
@@ -165,7 +172,9 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
       >
         <DialogTitle className="sr-only">Jump to a session</DialogTitle>
         <DialogDescription className="sr-only">
-          {"Type part of a session's name, group, folder or program, then press Enter."}
+          {
+            "Type part of a session's name, group, folder or program, or of what its terminal says, then press Enter."
+          }
         </DialogDescription>
 
         <div className="flex h-13 items-center gap-2.5 border-b border-line px-4">
@@ -201,25 +210,9 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
           className="flex max-h-94 flex-col gap-0.5 overflow-y-auto p-2"
         >
           {rows.length === 0 && (
-            <>
-              <li role="presentation" className="p-2.5 text-sm text-ink-muted">
-                {name === '' ? 'There are no sessions.' : `No session matches "${name}".`}
-              </li>
-              <Option
-                id={optionId(0)}
-                chosen
-                onChoose={() => setChosen(0)}
-                onTake={() => take(undefined, 'go')}
-              >
-                <span className="flex h-5 w-4 shrink-0 items-center justify-center">
-                  <Plus className="size-4 text-ink-muted" />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold">
-                  {name === '' ? 'Start a session' : `Start a session named "${name}"`}
-                </span>
-                <Hint>↵</Hint>
-              </Option>
-            </>
+            <li role="presentation" className="p-2.5 text-sm text-ink-muted">
+              {name === '' ? 'There are no sessions.' : `No session matches "${name}".`}
+            </li>
           )}
           {sections.map((section, sectionIndex) => (
             <li key={section.heading ?? 'found'} role="presentation">
@@ -239,7 +232,7 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
                 className="flex flex-col gap-0.5"
               >
                 {section.rows.map((row, rowIndex) => {
-                  const mine = (starts[sectionIndex] ?? 0) + rowIndex;
+                  const mine = (firsts[sectionIndex] ?? 0) + rowIndex;
                   const status = statusOf(row.id);
                   const needsYou = status.agent && status.state === 'needs-you';
                   const failed = status.state === 'failed';
@@ -265,6 +258,7 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
                       <span
                         className={cn(
                           'min-w-0 flex-1 truncate text-xs',
+                          row.shows === 'said' && 'font-mono',
                           row.shows === 'doing' && needsYou && 'text-state-needs-you',
                           row.shows === 'doing' && failed && 'text-state-failed',
                           (row.shows !== 'doing' || (!needsYou && !failed)) && 'text-ink-muted',
@@ -301,11 +295,27 @@ export function JumpDialog({ here: intoPane, onClose }: { here: boolean; onClose
               </ul>
             </li>
           ))}
+          {offersStart && (
+            <Option
+              id={optionId(rows.length)}
+              chosen={starts}
+              onChoose={() => setChosen(rows.length)}
+              onTake={() => take(undefined, 'go')}
+            >
+              <span className="flex h-5 w-4 shrink-0 items-center justify-center">
+                <Plus className="size-4 text-ink-muted" />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+                {name === '' ? 'Start a session' : `Start a session named "${name}"`}
+              </span>
+              {starts && <Hint>↵</Hint>}
+            </Option>
+          )}
         </ul>
 
         <div className="flex items-center gap-4 border-t border-line px-4 py-2" data-jump-foot>
-          {rows.length > 0 && <Hint>↑↓ to move</Hint>}
-          {rows.length === 0 ? (
+          {count > 1 && <Hint>↑↓ to move</Hint>}
+          {starts ? (
             <Hint>↵ to start it</Hint>
           ) : (
             // Where the choice lands, so replacing a pane is never a guess.

@@ -216,6 +216,12 @@ word is enough ("fps" finds Fix preset sync). Enter goes to the chosen session, 
 opens its group if that was collapsed. When nothing matches, Enter starts a session
 with what you typed as its name.
 
+From three letters on, Jump also looks through what every terminal says, all the lines
+it still holds, or for a full-screen program its screen. Sessions found only that way
+come last, under In the terminal, each with the newest line that says it. There the text
+has to be as you typed it, capitals aside. Enter goes to that line and selects the text
+in it. Starting a session by that name is then the last row, as long as no name matches.
+
 Jump is also how a split gets another session. Enter goes to the chosen session, and
 its split comes with it. Option Enter opens it in a new pane beside the one you are in,
 and Shift Option Enter under it; with one pane that makes the split. A session that is
@@ -224,7 +230,8 @@ that pane, and then Enter puts the chosen session in that pane, in place of the 
 that was there.
 
 What matches, in what order, and which letters are marked is decided in
-`src/shared/jump.ts`. How recently you were in a session is kept only while the app
+`src/shared/jump.ts`, and how a terminal's text is searched in
+`src/shared/terminal-text.ts`. How recently you were in a session is kept only while the app
 runs.
 
 ## Focus
@@ -487,7 +494,6 @@ Each of these is a [GitHub issue](https://github.com/marckraw/longo/issues).
 - The records of Codex and Antigravity conversations. Their toolkits are what the agent
   answers, not what a running conversation was given. (#18)
 - A third step in a split's layout: a pane of a column split sideways again. (#19)
-- Jump does not find groups, or what is on a session's screen. (#20)
 - Resuming any agent but Claude Code and Codex, or with the options it was started
   with. (#21)
 - An exact record of what was typed, for the command a restored session is offered. It

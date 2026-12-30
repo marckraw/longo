@@ -152,7 +152,7 @@ Where a skill or a server comes from, nearest first: the folder, your own settin
 A web address in a session's screen, or words a program has linked to one. Pointing at it shows the address at the foot of the pane, and a click opens it in the default browser. Only web and mail addresses open.
 
 **Jump**
-The list that Command K opens, for going to a session by typing a few letters of its name, group, current folder or program. With nothing typed it lists the sessions that need you first, then the rest by how recently you were in them.
+The list that Command K opens, for going to a session by typing a few letters of its name, group, current folder or program, or of something its terminal says. With nothing typed it lists the sessions that need you first, then the rest by how recently you were in them.
 
 **Settings**
 The dialog that holds the app's settings, opened with Command comma. A setting is a row: its name, a sentence saying what it does, and a switch. A change takes effect at once and is kept.
