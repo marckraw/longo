@@ -115,8 +115,10 @@ export interface AppApi {
     setCollapsed: (id: GroupId, collapsed: boolean) => Promise<void>;
     remove: (id: GroupId) => Promise<DeletedGroup>;
     restore: (deleted: DeletedGroup) => Promise<void>;
-    /** Tries again to write the groups to disk after a failed save */
-    retrySave: () => Promise<void>;
+  };
+  saves: {
+    /** Tries again to write to disk what could not be saved */
+    retry: () => Promise<void>;
   };
   commands: {
     onCommand: (listener: (command: AppCommand) => void) => Unsubscribe;
@@ -172,7 +174,7 @@ export interface AppApi {
   };
   /** Switches for automated QA runs. They do nothing unless `qa` is true. */
   qaTools: {
-    /** Makes every save of the groups fail, or work again */
+    /** Makes every save of the groups and the settings fail, or work again */
     failSaves: (fail: boolean) => Promise<void>;
     /** What the app has told macOS: the number on the Dock icon, and the notifications shown */
     attention: () => Promise<Attention>;
@@ -218,7 +220,7 @@ export const channels = {
   groupSetCollapsed: 'group:set-collapsed',
   groupRemove: 'group:remove',
   groupRestore: 'group:restore',
-  groupRetrySave: 'group:retry-save',
+  savesRetry: 'saves:retry',
   linkOpen: 'link:open',
   linkOpenWith: 'link:open-with',
   linkBrowsers: 'link:browsers',

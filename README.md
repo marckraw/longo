@@ -53,6 +53,9 @@ e2e            Playwright tests that start the real app.
 - **Sessions** live in the main process. Each has one shell. Quitting ends the shells,
   not the sessions: they come back when the app next starts. See "Restoring sessions".
 - **Groups** and the open sessions are saved in `longo.db` in the app's data folder.
+  When the groups or the settings cannot be saved, they work until you quit, and a note
+  at the bottom of the sidebar says so, with Try again. What it says is in
+  `src/shared/unsaved.ts`.
 - **A new session** starts in the folder of the session you are in. The first one after
   the app starts, with none to follow, starts in the home folder.
 - **Closing a session** asks first only when that would cut something off: its agent

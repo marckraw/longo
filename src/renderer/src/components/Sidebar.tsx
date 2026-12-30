@@ -2,6 +2,7 @@ import { BrushCleaning, FolderPlus, PanelLeft, Plus, Search, TriangleAlert } fro
 import type { DragEvent, ReactNode } from 'react';
 import { listedUnits, placeOf, shownSplit } from '@shared/split.ts';
 import type { Group, GroupId, SessionInfo } from '@shared/types.ts';
+import { unsavedWords } from '@shared/unsaved.ts';
 import { tidyLine } from '@shared/untouched.ts';
 import { moveSession, newSession } from '@/lib/actions.ts';
 import { untouchedCount } from '@/lib/untouched.ts';
@@ -176,7 +177,8 @@ function FootAction({
   );
 }
 
-function SaveFailedNotice() {
+/** Says what could not be saved, for as long as it is not. */
+function SaveFailedNotice({ words }: { words: string }) {
   return (
     <div
       role="alert"
@@ -184,12 +186,10 @@ function SaveFailedNotice() {
     >
       <TriangleAlert className="mt-px size-4 shrink-0 text-state-failed" />
       <div className="flex flex-col items-start gap-1.5">
-        <p className="text-xs text-ink">
-          Your groups could not be saved. They will be gone when you quit.
-        </p>
+        <p className="text-xs text-ink">{words}</p>
         <button
           type="button"
-          onClick={() => void window.api.groups.retrySave()}
+          onClick={() => void window.api.saves.retry()}
           className="rounded-sm text-sm font-medium text-state-failed outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           Try again
@@ -228,7 +228,7 @@ function TidyLine() {
 export function Sidebar() {
   const sessions = useAppStore((state) => state.sessions);
   const groups = useAppStore((state) => state.groups);
-  const saveFailed = useAppStore((state) => state.saveFailed);
+  const unsaved = useAppStore((state) => unsavedWords(state.unsaved));
   const dragging = useAppStore((state) => state.drag.sessionId !== null);
   const overUngrouped = useAppStore((state) => state.drag.over === 'ungrouped');
   const openDialog = useAppStore((state) => state.openDialog);
@@ -288,7 +288,7 @@ export function Sidebar() {
         ))}
       </div>
 
-      {saveFailed && <SaveFailedNotice />}
+      {unsaved !== null && <SaveFailedNotice words={unsaved} />}
       <TidyLine />
 
       <div className="flex shrink-0 flex-col border-t border-line px-3 py-2">

@@ -7,7 +7,7 @@ import { AWAY_GAP_MS, isOver } from '@shared/focus.ts';
 import type { AppCommand, RestoredSessions, SessionScreen, Settings } from '@shared/ipc.ts';
 import { sessionScreensSchema } from '@shared/schemas.ts';
 import { restoreAction, restorePlan } from '@shared/session-restore.ts';
-import type { SessionId } from '@shared/types.ts';
+import type { Group, SessionId } from '@shared/types.ts';
 import { toolkitChannels } from '@shared/toolkit-api.ts';
 import { fitWindowBounds } from '@shared/window-bounds.ts';
 import type { Bounds } from '@shared/window-bounds.ts';
@@ -44,6 +44,7 @@ import {
 import { createFocusNotices } from './focus-notices.ts';
 import { createFocusStore } from './focus-store.ts';
 import { createGroupsStore } from './groups-store.ts';
+import { createSettingsStore } from './settings-store.ts';
 import { currentState, registerIpc } from './ipc.ts';
 import { log } from './logger.ts';
 import { installMenu } from './menu.ts';
@@ -216,30 +217,25 @@ async function start(): Promise<void> {
   log.info('Database is open');
 
   let failSaves = false;
-  const groups = createGroupsStore(
-    await loadGroups(database.db),
-    async (list) => {
+  /** Saves, unless a QA run has switched saving off. */
+  const saving =
+    <T>(save: (what: T) => Promise<void>) =>
+    async (what: T): Promise<void> => {
       if (failSaves) {
         throw new Error('Saving is switched off for a QA run');
       }
-      await saveGroups(database.db, list);
-    },
+      await save(what);
+    };
+  const groups = createGroupsStore(
+    await loadGroups(database.db),
+    saving((list: ReadonlyArray<Group>) => saveGroups(database.db, list)),
     (error) => log.error('Could not save the groups', error),
   );
-
-  let settings = await loadSettings(database.db);
-  const settingsParts = {
-    get: (): Settings => settings,
-    // What you see is what was chosen, whether or not it could be written down.
-    set: async (next: Settings): Promise<void> => {
-      settings = next;
-      try {
-        await saveSettings(database.db, next);
-      } catch (error) {
-        log.warn('Could not save the settings', error);
-      }
-    },
-  };
+  const settings = createSettingsStore(
+    await loadSettings(database.db),
+    saving((next: Settings) => saveSettings(database.db, next)),
+    (error) => log.error('Could not save the settings', error),
+  );
 
   const focus = createFocusStore({
     focuses: await loadFocuses(database.db),
@@ -292,7 +288,7 @@ async function start(): Promise<void> {
         sessions,
         groups,
         updates: updateParts,
-        settings: settingsParts,
+        settings,
         focus: focusParts,
       }),
     );
@@ -421,8 +417,8 @@ async function start(): Promise<void> {
   const links = createLinks({ quiet: qaEnabled });
   const attention = createAttention({
     inFront: () => window?.isFocused() === true,
-    wanted: () => settings.tellWhenNeeded,
-    finishedWanted: () => settings.tellWhenFinished,
+    wanted: () => settings.get().tellWhenNeeded,
+    finishedWanted: () => settings.get().tellWhenFinished,
     goTo: (id) => {
       bringForward();
       send(channels.command, { type: 'show-session', id } satisfies AppCommand);
@@ -443,7 +439,10 @@ async function start(): Promise<void> {
   const actions = new Map(
     plan.map((session) => [
       session.id,
-      restoreAction(session, settings.resumeAgents, { claude: standInAgent, codex: standInCodex }),
+      restoreAction(session, settings.get().resumeAgents, {
+        claude: standInAgent,
+        codex: standInCodex,
+      }),
     ]),
   );
   let restored: RestoredSessions = {
@@ -475,7 +474,7 @@ async function start(): Promise<void> {
     sessions,
     groups,
     announce,
-    settings: settingsParts,
+    settings,
     attention,
     links,
     focus: focusParts,

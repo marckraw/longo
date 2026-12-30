@@ -23,6 +23,7 @@ import {
 } from '@shared/split.ts';
 import type { Room, Split, SplitWay, Toward } from '@shared/split.ts';
 import type { Group, GroupId, SessionId, SessionInfo } from '@shared/types.ts';
+import type { Unsaved } from '@shared/unsaved.ts';
 import { UNTOUCHED_AFTER_DEFAULT } from '@shared/untouched.ts';
 
 /** The link the pointer is on: whose terminal it is in, where it goes, and which corner says so. */
@@ -75,7 +76,7 @@ export interface SplitDrag {
 interface Store {
   sessions: Array<SessionInfo>;
   groups: Array<Group>;
-  saveFailed: boolean;
+  unsaved: Unsaved;
   home: string;
   settings: Settings;
   /**
@@ -208,7 +209,7 @@ export function orderedSessions(
 export const useAppStore = create<Store>((set, get) => ({
   sessions: [],
   groups: [],
-  saveFailed: false,
+  unsaved: { groups: false, settings: false },
   home: '',
   // Until the main process says what they are.
   settings: {
@@ -296,7 +297,7 @@ export const useAppStore = create<Store>((set, get) => ({
       pendingWay: arrived ? null : pendingWay,
       sessions: state.sessions,
       groups: state.groups,
-      saveFailed: state.saveFailed,
+      unsaved: state.unsaved,
       home: state.home,
       settings: settingsUnanswered > 0 ? settings : state.settings,
       focus: state.focus,
