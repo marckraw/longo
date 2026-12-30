@@ -108,7 +108,9 @@ const api: AppApi = {
     setCollapsed: (id, collapsed) => tell(channels.groupSetCollapsed, id, collapsed),
     remove: (id) => ask(deletedGroupSchema, channels.groupRemove, id),
     restore: (deleted) => tell(channels.groupRestore, deleted),
-    retrySave: () => tell(channels.groupRetrySave),
+  },
+  saves: {
+    retry: () => tell(channels.savesRetry),
   },
   commands: {
     onCommand: (listener) =>

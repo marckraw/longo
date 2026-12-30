@@ -14,7 +14,6 @@ import type {
   GroupSaveResult,
   RestoredSessions,
   SessionScreen,
-  Settings,
 } from '@shared/ipc.ts';
 import {
   categoryInputSchema,
@@ -47,6 +46,7 @@ import type { Split } from '@shared/split.ts';
 import type { DeletedGroup, GroupId, SessionId } from '@shared/types.ts';
 import type { FocusStore } from './focus-store.ts';
 import type { GroupsStore } from './groups-store.ts';
+import type { SettingsStore } from './settings-store.ts';
 import type { Links } from './links/links.ts';
 import type { SessionManager } from './sessions/session-manager.ts';
 
@@ -69,10 +69,7 @@ export interface IpcParts {
     /** Does what clicking such a notification does */
     clickNotice: () => void;
   };
-  settings: {
-    get: () => Settings;
-    set: (settings: Settings) => Promise<void>;
-  };
+  settings: SettingsStore;
   restore: {
     /** What was kept from before the restart. It is handed over once. */
     take: () => RestoredSessions;
@@ -93,7 +90,7 @@ export function currentState(
   return {
     sessions: parts.sessions.list(),
     groups: parts.groups.list(),
-    saveFailed: parts.groups.saveFailed(),
+    unsaved: { groups: parts.groups.saveFailed(), settings: parts.settings.saveFailed() },
     home: homedir(),
     updateReady: parts.updates.ready(),
     settings: parts.settings.get(),
@@ -224,8 +221,13 @@ export function registerIpc(parts: IpcParts): void {
     }
     announce();
   });
-  ipcMain.handle(channels.groupRetrySave, async () => {
-    await groups.retrySave();
+  ipcMain.handle(channels.savesRetry, async () => {
+    if (groups.saveFailed()) {
+      await groups.retrySave();
+    }
+    if (parts.settings.saveFailed()) {
+      await parts.settings.retrySave();
+    }
     announce();
   });
 

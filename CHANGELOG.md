@@ -2,6 +2,10 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.11.1
+
+- **longo. says so when a setting could not be saved.** A change to a setting, the sidebar's width or the terminal's font size works at once. If it could not be written to disk, only the log knew, and it was gone the next time you opened longo. Now a note at the bottom of the sidebar says so, as it does for groups, and Try again saves it.
+
 ## 0.11.0
 
 - **Closing a session that is running something asks first.** longo. asked only when an agent was in the middle of something. A dev server or a long build in a plain shell was stopped the moment you pressed Command W. Now longo. names the program and its folder and asks. A shell at its prompt still closes at once, and so does one whose program you have just stopped.

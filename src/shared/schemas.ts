@@ -168,8 +168,8 @@ export const focusNoticesSchema = z.array(z.object({ title: z.string(), body: z.
 export const appStateSchema = z.object({
   sessions: z.array(sessionInfoSchema),
   groups: z.array(groupSchema),
-  /** True when the last change to the groups could not be written to disk */
-  saveFailed: z.boolean(),
+  /** What the last change to could not be written to disk */
+  unsaved: z.object({ groups: z.boolean(), settings: z.boolean() }),
   /** The user's home folder, so a path can be shown as ~/Projects */
   home: z.string(),
   /** The version of an update that has been downloaded and is waiting for a restart, or null */
