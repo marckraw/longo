@@ -122,7 +122,7 @@ test('a split shows a new session with this one, shows one pane or both, and end
 
     // Option Command Up: the top pane. It takes the keys.
     await menu(app, 'pane-up');
-    expect(await selectedSessionId(page)).toBe(first);
+    await expect.poll(() => selectedSessionId(page)).toBe(first);
     await expect(pane(page, 'first').locator('.xterm-helper-textarea')).toBeFocused();
     await page.keyboard.type('echo above-$((40+3))');
     await page.keyboard.press('Enter');
@@ -153,7 +153,7 @@ test('a split shows a new session with this one, shows one pane or both, and end
     await expect(panes(page)).toHaveCount(2);
     await expect(area(page)).not.toHaveAttribute('data-split-alone', 'true');
     await menu(app, 'pane-left');
-    expect(await selectedSessionId(page)).toBe(first);
+    await expect.poll(() => selectedSessionId(page)).toBe(first);
 
     // Taken out of the split, in a row's menu, the two go on each alone, and you stay where you are.
     await row(page, second).click({ button: 'right' });
@@ -172,7 +172,7 @@ test('a split shows a new session with this one, shows one pane or both, and end
     await expect(panes(page)).toHaveCount(1);
     expect(await selectedSessionId(page)).toBe(second);
     await menu(app, 'pane-left');
-    expect(await shownIn(page, 'first')).toBe(first);
+    await expect.poll(() => shownIn(page, 'first')).toBe(first);
     // Both rows keep their marks.
     await expect(row(page, second)).toHaveAttribute('data-beside', 'true');
     await expect(row(page, second)).toHaveAttribute('data-paired', 'beside');
@@ -276,7 +276,7 @@ test('a split lives in one group, is shown whenever you go to one of its session
 
     // Back in the top pane, the bottom one is not dimmed: its session needs you.
     await menu(app, 'pane-up');
-    expect(await selectedSessionId(page)).toBe(deploy);
+    await expect.poll(() => selectedSessionId(page)).toBe(deploy);
     await expect(pane(page, 'second').locator('[data-terminal-pane]')).toHaveCSS('opacity', '1');
 
     // Going to a session with no split shows it alone. The split is left as it was.
@@ -467,7 +467,7 @@ test('the line between the panes moves, and a restart brings the splits back as 
   const kept = await size(first.page, 'first');
   expect(Math.abs(kept.h - (even.h - 80))).toBeLessThanOrEqual(2);
   await menu(first.app, 'pane-up');
-  expect(await selectedSessionId(first.page)).toBe(top);
+  await expect.poll(() => selectedSessionId(first.page)).toBe(top);
   await first.app.close();
 
   // The same two sessions, the same way round, the line where it was, and you in the same pane.
@@ -551,18 +551,18 @@ test('a split holds more than two: a main pane, and a column of commands beside 
   // Option Command and an arrow goes to the pane that lies that way. Coming
   // back to the column, you land in the pane you left it from.
   await menu(app, 'pane-up');
-  expect(await selectedSessionId(page)).toBe(two);
+  await expect.poll(() => selectedSessionId(page)).toBe(two);
   await menu(app, 'pane-left');
-  expect(await selectedSessionId(page)).toBe(main);
+  await expect.poll(() => selectedSessionId(page)).toBe(main);
   await expect(paneAt(page, 0).locator('.xterm-helper-textarea')).toBeFocused();
   // Nothing lies above the main pane, or to its left.
   await menu(app, 'pane-up');
   await menu(app, 'pane-left');
-  expect(await selectedSessionId(page)).toBe(main);
+  await expect.poll(() => selectedSessionId(page)).toBe(main);
   await menu(app, 'pane-right');
-  expect(await selectedSessionId(page)).toBe(two);
+  await expect.poll(() => selectedSessionId(page)).toBe(two);
   await menu(app, 'pane-down');
-  expect(await selectedSessionId(page)).toBe(three);
+  await expect.poll(() => selectedSessionId(page)).toBe(three);
   // The panes you are not in are dimmed.
   await expect(paneAt(page, 0).locator('[data-terminal-pane]')).toHaveCSS('opacity', '0.5');
   await expect(paneAt(page, 3).locator('[data-terminal-pane]')).toHaveCSS('opacity', '1');
