@@ -2,8 +2,9 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
-## 0.11.1
+## 0.12.0
 
+- **Jump finds a session by what its terminal says.** You often remember what a session printed and not which one it was. Now Command K also looks through the text of every terminal, as far back as it goes, from three letters on. Sessions found by name come first, as before; under them, In the terminal, are those that only say it, each with the newest line that does. Enter goes to the session and to that line, with what you typed selected in it. When no name matches, starting a session by that name is still offered, last in the list.
 - **longo. says so when a setting could not be saved.** A change to a setting, the sidebar's width or the terminal's font size works at once. If it could not be written to disk, only the log knew, and it was gone the next time you opened longo. Now a note at the bottom of the sidebar says so, as it does for groups, and Try again saves it.
 
 ## 0.11.0

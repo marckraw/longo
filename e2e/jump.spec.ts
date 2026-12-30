@@ -3,7 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { launch, selectedSessionId, shot } from './app.ts';
+import { launch, selectedSessionId, shot, terminalText } from './app.ts';
 import type { RunningApp } from './app.ts';
 import { createGroup, heading, seed } from './seed.ts';
 
@@ -168,6 +168,109 @@ test.describe('jump to a session', () => {
     const started = page.locator('[data-session-row][aria-current="true"]');
     await expect(started.locator('[data-session-name]')).toHaveText('release notes');
   });
+});
+
+/** Has a session's shell run a command, and waits for what it prints last. */
+async function print(page: Page, id: string, command: string, last: string): Promise<void> {
+  await page.locator(`[data-session-row="${id}"]`).click();
+  await expect(typingArea(page)).toBeFocused();
+  await expect.poll(() => terminalText(page, id)).not.toBe('');
+  await page.keyboard.type(command);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => terminalText(page, id)).toContain(`\n${last}\n`);
+}
+
+const selection = async (page: Page, id: string): Promise<string | undefined> =>
+  page.evaluate((sessionId) => window.qa?.terminalSelection(sessionId), id);
+
+test('finds a session by what its terminal says, and goes to the line', async () => {
+  const { app, page } = await launch();
+  try {
+    const [, graph = '', server = '', , dependabot = '', , deploy = ''] = await arrange(page);
+    await print(
+      page,
+      dependabot,
+      "echo 'Bump @backpack/preset to 4.2.0'",
+      'Bump @backpack/preset to 4.2.0',
+    );
+    await print(
+      page,
+      graph,
+      'echo curl -s localhost:4747/api/graph',
+      'curl -s localhost:4747/api/graph',
+    );
+    // Far enough up that you would have to scroll to find it.
+    await print(
+      page,
+      server,
+      "seq -f 'built %g' 1 200; echo '  Local: http://localhost:4747/'; seq -f 'page reload %g' 1 300",
+      'page reload 300',
+    );
+    await page.locator(`[data-session-row="${deploy}"]`).click();
+
+    // Names come first, and what terminals say under them.
+    await openFromSidebar(page);
+    const list = page.getByRole('listbox', { name: 'Sessions' });
+    await page.keyboard.type('preset');
+    await expect(options(page)).toHaveCount(2);
+    expect(await names(page)).toEqual(['Fix preset sync', 'Dependabot triage']);
+    await expect(list).toContainText('In the terminal');
+    await expect(options(page).nth(1)).toContainText('Bump @backpack/preset to 4.2.0');
+    await shot(page, 'jump-names-first');
+
+    // No name matches: the sessions that say it, newest first, and starting one is still offered.
+    await field(page).fill('47');
+    await expect(list).toContainText('No session matches "47".');
+    await field(page).fill('4747');
+    await expect(options(page)).toHaveCount(3);
+    await expect(options(page).nth(0)).toContainText('Local: http://localhost:4747/');
+    await expect(options(page).nth(1)).toContainText('curl -s localhost:4747/api/graph');
+    await expect(options(page).nth(2)).toContainText('Start a session named "4747"');
+    expect(await options(page).locator('[data-jump-mark]').allTextContents()).toEqual([
+      '4747',
+      '4747',
+    ]);
+    await shot(page, 'jump-terminal-text');
+
+    // Enter goes to the session, and to the line: what was typed is selected in it.
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    expect(await selectedSessionId(page)).toBe(server);
+    await expect.poll(() => selection(page, server)).toBe('4747');
+    const line = await page.evaluate(
+      (id) => window.qa?.pointOfTerminalText(id, 'Local: http://localhost:4747/'),
+      server,
+    );
+    // In the middle of the pane, with what came before and after it around it.
+    const pane = await page.locator('[data-terminal-host]').boundingBox();
+    expect(((line?.y ?? 0) - (pane?.y ?? 0)) / (pane?.height ?? 1)).toBeCloseTo(0.5, 1);
+    await expect(typingArea(page)).toBeFocused();
+    await shot(page, 'jump-landed');
+
+    // Opened beside, the terminal is fitted to a narrower pane first. It is still found.
+    // With the sidebar out of the way this window has room for two side by side.
+    await page.getByRole('button', { name: 'Hide the sidebar' }).click();
+    await pressCommandK(app);
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type('api/graph');
+    await expect(options(page)).toHaveCount(2);
+    await page.keyboard.press('Alt+Enter');
+    await expect(page.locator('[data-pane]')).toHaveCount(2);
+    await expect.poll(() => selection(page, graph)).toBe('api/graph');
+
+    // The last row starts a session by that name.
+    await page.getByRole('button', { name: 'Show the sidebar' }).click();
+    await openFromSidebar(page);
+    await page.keyboard.type('4747');
+    await page.keyboard.press('ArrowUp');
+    await expect(page.locator('[data-jump-foot]')).toContainText('to start it');
+    await page.keyboard.press('Enter');
+    await expect(
+      page.locator('[data-session-row][aria-current="true"] [data-session-name]'),
+    ).toHaveText('4747');
+  } finally {
+    await app.close();
+  }
 });
 
 test('jump in light mode', async () => {

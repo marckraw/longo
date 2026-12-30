@@ -12,7 +12,7 @@ import { hasRoomNextTo, membersOf, splitOf } from '@shared/split.ts';
 import type { SplitWay } from '@shared/split.ts';
 import type { Group, GroupId, SessionId } from '@shared/types.ts';
 import { sectionIn, useAppStore } from '@/store/app-store.ts';
-import { cellSize, currentPaneSize } from '@/terminal/terminal-registry.ts';
+import { cellSize, currentPaneSize, showTextInTerminal } from '@/terminal/terminal-registry.ts';
 
 /** Starts a session, in the folder of the one you are in. */
 export async function newSession(groupId: GroupId | null): Promise<void> {
@@ -74,9 +74,13 @@ export type JumpHow = 'go' | 'here' | SplitWay;
  * Goes to a session, and its split comes with it. If it is in a collapsed
  * group, the group opens so its row can be seen. `how` can instead put the
  * session into the split on screen: in the pane you are in, or in a new one
- * next to it.
+ * next to it. With `said`, it also goes to where the terminal says that.
  */
-export async function jumpTo(id: SessionId, how: JumpHow = 'go'): Promise<void> {
+export async function jumpTo(
+  id: SessionId,
+  how: JumpHow = 'go',
+  said: string | null = null,
+): Promise<void> {
   const state = useAppStore.getState();
   const session = state.sessions.find((candidate) => candidate.id === id);
   if (!session) {
@@ -99,6 +103,9 @@ export async function jumpTo(id: SessionId, how: JumpHow = 'go'): Promise<void> 
     } else {
       state.openNextTo(id, how);
     }
+  }
+  if (said !== null) {
+    showTextInTerminal(id, said);
   }
   const group = state.groups.find((candidate) => candidate.id === session.groupId);
   if (group?.collapsed === true) {

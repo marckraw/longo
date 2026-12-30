@@ -9,6 +9,7 @@ declare global {
       store: typeof useAppStore;
       readTerminalText: (id: SessionId) => string;
       pointOfTerminalText: (id: SessionId, text: string) => { x: number; y: number } | null;
+      terminalSelection: (id: SessionId) => string;
       terminalLook: (
         id: SessionId,
       ) => { theme: ITheme | undefined; minimumContrastRatio: number | undefined } | null;

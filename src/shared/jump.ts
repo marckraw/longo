@@ -1,6 +1,8 @@
 // Jump to a session: which sessions a few typed letters find, in what order,
 // and which letters to mark. Pure, so the rules can be tested without a window.
 
+import { findInTerminal, matchedLine } from './terminal-text.ts';
+import type { TerminalText } from './terminal-text.ts';
 import type { SessionId } from './types.ts';
 
 /** Stretches of a text to mark, each from `start` up to but not including `end`. */
@@ -35,13 +37,13 @@ export interface JumpRow {
   /** The line beside the name: what the session is doing, unless a match put something else there */
   detail: Marked;
   /** What `detail` holds */
-  shows: 'doing' | 'folder' | 'program';
+  shows: 'doing' | 'folder' | 'program' | 'said';
   group: Marked | null;
   current: boolean;
 }
 
 export interface JumpSection {
-  heading: 'Needs you' | 'Recent' | null;
+  heading: 'Needs you' | 'Recent' | 'In the terminal' | null;
   rows: Array<JumpRow>;
 }
 
@@ -193,9 +195,14 @@ function matchedRow(session: JumpSession, query: string): { row: JumpRow; score:
 /**
  * What Jump lists. With nothing typed: every session, those that need you
  * first, then the rest by how recently you were in them, and the one you are
- * in last. With something typed: the sessions it finds, best match first.
+ * in last. With something typed: the sessions it finds, best match first, and
+ * under them those found only by what their terminals say, if `texts` has that.
  */
-export function jumpList(sessions: ReadonlyArray<JumpSession>, typed: string): Array<JumpSection> {
+export function jumpList(
+  sessions: ReadonlyArray<JumpSession>,
+  typed: string,
+  texts: ReadonlyMap<SessionId, TerminalText> = new Map(),
+): Array<JumpSection> {
   const others = sessions.filter((session) => !session.current).sort(byRecency);
   const here = sessions.filter((session) => session.current);
 
@@ -218,5 +225,16 @@ export function jumpList(sessions: ReadonlyArray<JumpSession>, typed: string): A
     .flatMap((session) => matchedRow(session, typed) ?? [])
     // Sorting keeps the order of equals.
     .sort((a, b) => b.score - a.score);
-  return found.length === 0 ? [] : [{ heading: null, rows: found.map(({ row }) => row) }];
+  const named = new Set(found.map(({ row }) => row.id));
+  const said = inOrder.flatMap((session) => {
+    const text = named.has(session.id) ? undefined : texts.get(session.id);
+    const match = text ? findInTerminal(text, typed) : null;
+    return match
+      ? [{ ...plainRow(session), detail: matchedLine(match), shows: 'said' as const }]
+      : [];
+  });
+  return [
+    { heading: null, rows: found.map(({ row }) => row) },
+    { heading: 'In the terminal' as const, rows: said },
+  ].filter((section) => section.rows.length > 0);
 }

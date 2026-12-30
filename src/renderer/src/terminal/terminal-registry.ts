@@ -12,6 +12,8 @@ import { FONT_SIZE } from '@shared/font-size.ts';
 import { STARTING_SIZE } from '@shared/ipc.ts';
 import type { RestoredSessions, SessionScreen } from '@shared/ipc.ts';
 import { isTerminalReply } from '@shared/terminal-replies.ts';
+import { terminalText } from '@shared/terminal-text.ts';
+import type { TerminalText } from '@shared/terminal-text.ts';
 import { offeredNotice, restoredNotice } from '@shared/session-restore.ts';
 import { readScreen } from '@shared/session-screen.ts';
 import type { ScreenReading } from '@shared/session-screen.ts';
@@ -19,6 +21,7 @@ import type { SessionSignal } from '@shared/session-state.ts';
 import type { CellSize } from '@shared/split.ts';
 import type { Appearance, SessionId } from '@shared/types.ts';
 import { terminalTheme } from './terminal-theme.ts';
+import { goToText, terminalLines } from './terminal-lines.ts';
 import { markTopLine, scrollToMark } from './top-line.ts';
 
 interface Entry {
@@ -677,20 +680,33 @@ export function readTerminalText(id: SessionId): string {
   if (!entry) {
     return '';
   }
-  const buffer = entry.terminal.buffer.active;
-  const lines: Array<string> = [];
-  for (let row = 0; row < buffer.length; row++) {
-    const line = buffer.getLine(row);
-    const carriesOn = buffer.getLine(row + 1)?.isWrapped === true;
-    // A row that carries on into the next keeps the spaces at its end: they are part of the line.
-    const text = line?.translateToString(!carriesOn) ?? '';
-    if (line?.isWrapped === true && lines.length > 0) {
-      lines[lines.length - 1] += text;
-    } else {
-      lines.push(text);
-    }
-  }
-  return lines.join('\n').trimEnd();
+  return terminalLines(entry.terminal).lines.join('\n').trimEnd();
+}
+
+/**
+ * What every terminal says, for looking through. It takes about 10 ms for one
+ * with all its 10,000 lines, so it is read once for a search and not at every letter.
+ */
+export function terminalTexts(): Map<SessionId, TerminalText> {
+  return new Map(
+    [...entries].map(([id, { terminal }]) => [id, terminalText(terminalLines(terminal).lines)]),
+  );
+}
+
+/**
+ * Goes to the newest place where a session's terminal says what was typed, and
+ * selects it. Two frames on: by then it is in its pane and fitted to it, which
+ * lays its lines out again and would undo both.
+ */
+export function showTextInTerminal(id: SessionId, typed: string): void {
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      const entry = entries.get(id);
+      if (entry?.opened) {
+        goToText(entry.terminal, typed);
+      }
+    });
+  });
 }
 
 /** The colours and the contrast a session's terminal was given. For QA runs. */

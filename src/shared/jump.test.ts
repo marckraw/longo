@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { jumpList, matchText } from './jump.ts';
 import type { JumpSession, Marked } from './jump.ts';
+import { terminalText } from './terminal-text.ts';
 
 /** The marked letters of a text, joined: what would be coloured on screen. */
 function marked({ text, marks }: Marked): string {
@@ -227,5 +228,35 @@ describe('jumpList, with something typed', () => {
 
   it('lists nothing when nothing matches', () => {
     expect(jumpList(all, 'deploy')).toEqual([]);
+  });
+});
+
+describe('sessions found by what their terminals say', () => {
+  const texts = new Map([
+    [zsh.id, terminalText(['curl localhost:4747'])],
+    [graph.id, terminalText(['preset', '  listening on 4747 now'])],
+    [fix.id, terminalText(['preset and 4747'])],
+  ]);
+
+  it('come after those found by name, in the usual order, with the line that says it', () => {
+    const [first, second, ...more] = jumpList([zsh, graph, npm, fix], 'preset', texts);
+    expect(first?.heading).toBeNull();
+    // Found by its name, it is not listed again for what it says.
+    expect(first?.rows.map((row) => row.id)).toEqual([fix.id]);
+    expect(second?.heading).toBe('In the terminal');
+    expect(second?.rows.map((row) => row.id)).toEqual([graph.id]);
+    expect(more).toEqual([]);
+
+    const [only] = jumpList([zsh, graph, npm, fix], '4747', texts);
+    expect(only?.heading).toBe('In the terminal');
+    // Needs you, then recent, then the one you are in.
+    expect(only?.rows.map((row) => row.id)).toEqual([fix.id, graph.id, zsh.id]);
+    expect(only?.rows.every((row) => row.shows === 'said')).toBe(true);
+    expect(only?.rows[1]?.detail.text).toBe('listening on 4747 now');
+    expect(only?.rows.map((row) => marked(row.detail))).toEqual(['4747', '4747', '4747']);
+  });
+
+  it('are not looked for with fewer than three letters', () => {
+    expect(jumpList([zsh, graph, npm, fix], '47', texts)).toEqual([]);
   });
 });
