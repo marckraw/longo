@@ -102,29 +102,30 @@ function leadingFile(line: string, isFile: (path: string) => boolean): LeadingFi
 }
 
 /**
- * The program as it would be typed. `pnpm dev` is on record as node running
+ * The program the short way. `pnpm dev` is on record as node running
  * the file pnpm lives in, and comes back as `pnpm dev`. A script of your own,
- * run by an interpreter, keeps its interpreter and its path.
+ * run by an interpreter, keeps its interpreter and its path. It can be of any
+ * length and hold anything a program can be started with.
  */
-export function typedCommand(
+export function shortCommand(
   program: ForegroundProgram,
   isFile: (path: string) => boolean,
-): string | null {
+): string {
   const line = program.commandLine.trim();
   const { executable } = program;
   if (executable === '' || !line.startsWith(executable)) {
     // A program that gave itself another name, as npm does: its line is all there is.
-    return fitToType(line);
+    return line;
   }
   const name = programOf(program);
   const rest = line.slice(executable.length).trim();
   const script = RUNNERS.test(name) ? leadingFile(rest, isFile) : null;
   if (script === null) {
-    return fitToType(`${name} ${rest}`);
+    return `${name} ${rest}`.trim();
   }
   // A file in a bin folder is a command of its own, known by its name.
   const command = /\/\.?bin\/[^/]+$/.test(script.path)
     ? lastPart(script.path).replace(/\.[cm]?js$/, '')
     : `${name} ${shellWord(script.path)}`;
-  return fitToType(`${command} ${script.after}`);
+  return `${command} ${script.after}`.trim();
 }

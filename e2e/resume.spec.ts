@@ -60,7 +60,10 @@ test('an agent that was running is resumed after a restart, unless Settings says
   const id = await selectedSessionId(first.page);
   await expect.poll(() => terminalText(first.page, id)).not.toBe('');
   await first.page.locator('[data-terminal-host]').click();
-  await first.page.keyboard.type(fakeClaude);
+  // With options, and a prompt that mentions one more.
+  await first.page.keyboard.type(
+    `${fakeClaude} --model 'opus[1m]' --dangerously-skip-permissions what does --ide do`,
+  );
   await first.page.keyboard.press('Enter');
   const started = /started conversation (?<conversation>[0-9a-f-]{36})/;
   await expect.poll(() => terminalText(first.page, id)).toMatch(started);
@@ -77,6 +80,10 @@ test('an agent that was running is resumed after a restart, unless Settings says
     await expect
       .poll(() => terminalText(page, id), { timeout: 20_000 })
       .toContain(`resumed conversation ${conversation}`);
+    // And with the options it was started with, but nothing out of the prompt.
+    await expect
+      .poll(() => terminalText(page, id))
+      .toMatch(/with options: --model opus\[1m\] --dangerously-skip-permissions\s*$/);
     const shown = await terminalText(page, id);
     expect(shown).not.toContain(NOTICE);
     expect(shown).not.toContain('started conversation');
@@ -109,7 +116,9 @@ test('an agent that was running is resumed after a restart, unless Settings says
     await expect.poll(() => terminalText(page, id)).toContain(NOTICE);
     await expect.poll(() => terminalText(page, id)).toContain('It was running');
     await expect(row(page, id)).toContainText('Idle in');
-    const typed = squashed(`--resume ${conversation}`);
+    const typed = squashed(
+      `--resume ${conversation} --model 'opus[1m]' --dangerously-skip-permissions`,
+    );
     const sinceNotice = async (): Promise<string> => {
       const shown = squashed(await terminalText(page, id));
       return shown.slice(shown.indexOf(squashed(NOTICE)));

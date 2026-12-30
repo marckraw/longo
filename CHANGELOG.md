@@ -2,8 +2,9 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
-## 0.12.1
+## 0.13.0
 
+- **An agent comes back with the options it was started with.** After a restart longo. resumed the conversation of Claude Code or Codex, but started the agent plain: a model, a permission mode or a sandbox you had chosen was gone. It now starts it with those options again, the ones that skip permission prompts included if that is how you started it. The whole command is typed in the terminal, so you can see it.
 - **longo. quits even when a shell will not end.** Now and then the app could stay open for good after you quit it, waiting for a shell that did not go away, or because something could not be saved at the last moment. It now saves what it can, gives the shells two seconds as before, and quits.
 
 ## 0.12.0

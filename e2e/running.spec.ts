@@ -113,7 +113,7 @@ test('Codex is resumed with the conversation it had', async () => {
 
   const first = await launch({ env });
   const id = await selectedSessionId(first.page);
-  await type(first.page, id, fakeCodex);
+  await type(first.page, id, `${fakeCodex} --sandbox workspace-write --search`);
   const started = /started conversation (?<conversation>[0-9a-f-]{36})/;
   await expect.poll(() => terminalText(first.page, id)).toMatch(started);
   const conversation = started.exec(await terminalText(first.page, id))?.groups?.['conversation'];
@@ -130,6 +130,9 @@ test('Codex is resumed with the conversation it had', async () => {
     await expect
       .poll(() => terminalText(page, id), { timeout: 20_000 })
       .toContain(`resumed conversation ${conversation}`);
+    await expect
+      .poll(() => terminalText(page, id))
+      .toContain('with options: --sandbox workspace-write --search');
     const shown = await terminalText(page, id);
     expect(shown).not.toContain(NOTICE);
     expect(shown).not.toContain('started conversation');
@@ -147,6 +150,9 @@ test('Codex is resumed with the conversation it had', async () => {
     await expect
       .poll(() => terminalText(page, id), { timeout: 20_000 })
       .toContain(`resumed conversation ${conversation}`);
+    await expect
+      .poll(() => terminalText(page, id))
+      .toContain('with options: --sandbox workspace-write --search');
   } finally {
     await third.app.close();
   }
