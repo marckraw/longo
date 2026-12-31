@@ -1,7 +1,16 @@
 import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, screen, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  powerMonitor,
+  screen,
+  shell,
+} from 'electron';
 import { channels } from '@shared/ipc.ts';
 import { AWAY_GAP_MS, isOver } from '@shared/focus.ts';
 import type { AppCommand, RestoredSessions, SessionScreen, Settings } from '@shared/ipc.ts';
@@ -101,6 +110,17 @@ if (appearance === 'light' || appearance === 'dark') {
 }
 
 let window: BrowserWindow | null = null;
+
+let quitting = false;
+// An error that nothing caught. Electron shows it in a window of its own, and the
+// whole app waits until that is clicked. While the app quits that would keep it open,
+// so then it is only written down, as it is in a QA run, which has nobody to click.
+process.on('uncaughtException', (error) => {
+  log.error('Nothing caught this error', error);
+  if (!quitting && !qaEnabled) {
+    dialog.showErrorBox('longo. ran into an error', error.stack ?? error.message);
+  }
+});
 
 function send(channel: string, ...args: Array<unknown>): void {
   if (window && !window.isDestroyed()) {
@@ -353,6 +373,7 @@ async function start(): Promise<void> {
   // every shell to end. See closeAll for why.
   const endEverything = (): Promise<void> => {
     ending ??= (async () => {
+      quitting = true;
       clearInterval(focusTimer);
       await takeLastSteps([
         { name: 'note the time', take: () => saveFocusSeenAt(database.db, Date.now()) },

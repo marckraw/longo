@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { launch, selectedSessionId, terminalText } from './app.ts';
+import { launch, selectedSessionId, sessionIds, terminalText } from './app.ts';
 
 test('the app quits when a shell does not end, and what it showed is kept', async () => {
   // Nothing ends this program from outside: it does not mind its terminal going away, and
@@ -32,4 +32,35 @@ test('the app quits when a shell does not end, and what it showed is kept', asyn
   } finally {
     await second.app.close();
   }
+});
+
+test('a shell that ends just as it is told its size does not keep the app from quitting', async () => {
+  const { app, page } = await launch();
+  await page.evaluate(async () => {
+    await window.api.sessions.create(null, null, null);
+    await window.api.sessions.create(null, null, null);
+  });
+  await expect.poll(async () => (await sessionIds(page)).length).toBe(3);
+  const ids = await sessionIds(page);
+  for (const id of ids) {
+    await expect.poll(() => terminalText(page, id)).not.toBe('');
+  }
+
+  // As a shell ends there is a moment when its terminal is closed and it is still listed.
+  // In a split, the other pane is told its new size just then. The moment is too short to
+  // meet by chance, so here the sizes arrive at every turn of the app's loop.
+  await app.evaluate(({ ipcMain }, all) => {
+    const tell = (): void => {
+      setImmediate(tell);
+      for (const id of all) {
+        // The same size every time, so the shells themselves are not disturbed by it.
+        ipcMain.emit('session:resize', {}, id, { cols: 80, rows: 24 });
+      }
+    };
+    tell();
+  }, ids);
+
+  await page.evaluate((id) => window.api.sessions.close(id), ids[0] ?? '');
+  await expect.poll(async () => (await sessionIds(page)).length).toBe(2);
+  await app.close();
 });

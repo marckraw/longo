@@ -650,7 +650,13 @@ export function createSessionManager(
       if (!session || size.cols < 2 || size.rows < 1) {
         return;
       }
-      session.pty.resize(size.cols, size.rows);
+      try {
+        session.pty.resize(size.cols, size.rows);
+      } catch (error) {
+        // As a shell ends its terminal is closed a moment before the session goes, and
+        // that is when a split tells the pane that is left its new size.
+        log.info('A shell that is ending was not told its size', { reason: String(error) });
+      }
     },
 
     move: (id, groupId) => {
