@@ -3,6 +3,12 @@
 
 type Level = 'info' | 'warn' | 'error';
 
+// Whoever was reading the log may have gone, such as a terminal the app was started
+// from. A line that cannot be written is lost, and stops nothing.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on('error', () => undefined);
+}
+
 function write(level: Level, message: string, detail?: unknown): void {
   const stream = level === 'info' ? process.stdout : process.stderr;
   const suffix =

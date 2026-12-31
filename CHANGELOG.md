@@ -6,6 +6,7 @@ What each release brings. A release's notes are its section here, `## <version>`
 
 - **An agent comes back with the options it was started with.** After a restart longo. resumed the conversation of Claude Code or Codex, but started the agent plain: a model, a permission mode or a sandbox you had chosen was gone. It now starts it with those options again, the ones that skip permission prompts included if that is how you started it. The whole command is typed in the terminal, so you can see it.
 - **longo. quits even when a shell will not end.** Now and then the app could stay open for good after you quit it, waiting for a shell that did not go away, or because something could not be saved at the last moment. It now saves what it can, gives the shells two seconds as before, and quits.
+- **Ending the shells of a split no longer brings up an error.** When both shells of a split ended at almost the same moment, as they do when you quit, longo. could show "A JavaScript error occurred in the main process", and stay open until you clicked OK. The pane that was left was being told its new size just as its shell went away. That is now expected, and while longo. quits no error can hold it up.
 
 ## 0.12.0
 

@@ -1,6 +1,7 @@
 // Starts the built app for a QA run: a throwaway data folder, a fixed
 // appearance, and a window kept off screen so it does not interrupt anyone.
 
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -102,8 +103,15 @@ export async function launch(options: LaunchOptions = {}): Promise<RunningApp> {
     ]);
     waiting.abort();
     if (!closed) {
+      const stuck = whereItIsStuck(app.process().pid);
       app.process().kill('SIGKILL');
-      throw new Error(`The app did not quit within ${CLOSE_MS / 1000} s. Its log:\n${mainLog}`);
+      throw new Error(
+        `The app did not quit within ${CLOSE_MS / 1000} s. Its log:\n${mainLog}\n${stuck}`,
+      );
+    }
+    // In a QA run the app writes such an error down and goes on. The test still fails.
+    if (mainLog.includes('Nothing caught this error')) {
+      throw new Error(`The app ran into an error that nothing caught. Its log:\n${mainLog}`);
     }
   };
   return { app, page, dataFolder };
@@ -190,4 +198,19 @@ export async function pinStatus(
     },
     [id, state, extra] as const,
   );
+}
+
+/** What the app's main thread is doing, as macOS sees it. */
+function whereItIsStuck(pid: number | undefined): string {
+  try {
+    const seen = execFileSync('/usr/bin/sample', [String(pid), '1', '-mayDie'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 60_000,
+    });
+    const from = seen.indexOf('Call graph:');
+    return seen.slice(from, from + 12_000);
+  } catch (error) {
+    return `Could not look at it: ${String(error)}`;
+  }
 }
