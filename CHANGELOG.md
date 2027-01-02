@@ -2,6 +2,10 @@
 
 What each release brings. A release's notes are its section here, `## <version>`, which the Release workflow publishes as the release's body ("Releasing" in the README).
 
+## 0.14.0
+
+- **The landscape no longer says it has asked before it has.** When one agent answered while longo. was still finding out whether to ask the others, it said "Asked just now" for a moment, with the others not asked yet.
+
 ## 0.13.0
 
 - **An agent comes back with the options it was started with.** After a restart longo. resumed the conversation of Claude Code or Codex, but started the agent plain: a model, a permission mode or a sandbox you had chosen was gone. It now starts it with those options again, the ones that skip permission prompts included if that is how you started it. The whole command is typed in the terminal, so you can see it.
