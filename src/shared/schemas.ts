@@ -165,6 +165,9 @@ export const categorySaveResultSchema = z.discriminatedUnion('ok', [
 /** What a QA run can see of the notifications shown when a focus's time ran out. */
 export const focusNoticesSchema = z.array(z.object({ title: z.string(), body: z.string() }));
 
+/** What a QA run can see of the focus in the menu bar: its words, or null when it is not there. */
+export const menuBarTitleSchema = z.string().nullable();
+
 export const appStateSchema = z.object({
   sessions: z.array(sessionInfoSchema),
   groups: z.array(groupSchema),

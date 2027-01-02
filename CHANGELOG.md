@@ -4,6 +4,7 @@ What each release brings. A release's notes are its section here, `## <version>`
 
 ## 0.14.0
 
+- **Your focus stays in sight in the menu bar.** It was only in the sidebar, so it was gone as soon as another app was in front, which is just when you drift. While a focus runs the menu bar now says what it is and how long is left, with a ring that empties; once the time is up it counts how far over you are. Clicking it brings longo. forward and, when the time is up, asks what is next. With no focus nothing is there.
 - **The toolkit of a Codex session shows what its conversation was given.** It showed what Codex answers when asked, which is what a new conversation would get. A conversation that is running can have been given something else. As with Claude Code, longo. now reads Codex's own record of the conversation: the list is the skills and servers it really has, and when a new conversation here would get other skills, it says which are gone and which are new. Where longo. cannot tell which conversation a Codex holds, as with two in one folder, it shows what Codex answers, as before.
 - **The landscape no longer says it has asked before it has.** When one agent answered while longo. was still finding out whether to ask the others, it said "Asked just now" for a moment, with the others not asked yet.
 

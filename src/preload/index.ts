@@ -17,6 +17,7 @@ import {
   focusCategorySchema,
   focusLogSchema,
   focusNoticesSchema,
+  menuBarTitleSchema,
   focusSaveResultSchema,
   focusSchema,
   openedLinksSchema,
@@ -168,6 +169,8 @@ const api: AppApi = {
     ageSessions: (ms) => tell(channels.qaAgeSessions, ms),
     focusNotices: () => ask(focusNoticesSchema, channels.qaFocusNotices),
     clickFocusNotice: () => tell(channels.qaClickFocusNotice),
+    focusInMenuBar: () => ask(menuBarTitleSchema, channels.qaFocusInMenuBar),
+    clickFocusInMenuBar: () => tell(channels.qaClickFocusInMenuBar),
   },
 };
 

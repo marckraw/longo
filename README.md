@@ -259,6 +259,9 @@ called a session.
   you are back. Counting over stops when the app quits or the Mac sleeps. Starting
   another focus ends the running one where it is, but not more than five minutes past
   its end.
+- **The menu bar** says the focus and its time while one runs, so it stays in sight when
+  another app is in front. A name over 24 letters is cut. Clicking it brings longo.
+  forward and, once the time is up, asks what is next. With no focus nothing is there.
 - **The focus log**, Shift Command L, lies over the terminal: the week and its days, one
   day's focuses split by category, filters for one category and one tag, and Copy day,
   which puts the day on the clipboard as plain text for a daily.
@@ -270,11 +273,12 @@ The rules are pure and tested alone: `src/shared/focus.ts` for the clock, the ro
 words and when to ask, `src/shared/focus-log.ts` for the days, weeks and sums. The main
 process keeps every focus (`src/main/focus-store.ts`, saved through
 `src/main/db/focus-repo.ts`) and tells macOS when the time is up
-(`src/main/focus-notices.ts`). The window decides when to open a dialog
+(`src/main/focus-notices.ts`). The menu bar item is `src/main/focus-menu-bar.ts`. The window decides when to open a dialog
 (`src/renderer/src/lib/focus-actions.ts`).
 
 A QA run cannot wait three quarters of an hour, so it makes the focus clock later
-(`qaTools.ageFocus`), and reads the notifications the app would have shown.
+(`qaTools.ageFocus`), and reads the notifications the app would have shown and what the
+menu bar would have said.
 
 ## Untouched sessions
 
@@ -522,7 +526,6 @@ Each of these is a [GitHub issue](https://github.com/marckraw/longo/issues).
 - Resuming any agent but Claude Code and Codex. (#21)
 - An exact record of what was typed, for the command a restored session is offered. It
   would need the app to hook into the shell. (#22)
-- Focus shows only inside the window. There is no menu bar item for it. (#26)
 - Tags cannot be renamed or merged, and a session cannot have one. (#27)
 
 ## Licence
