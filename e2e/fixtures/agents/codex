@@ -1,8 +1,18 @@
 #!/bin/bash
 # Stands in for Codex's app server in QA runs of the toolkit. Like the real one,
 # its first list of skills leaves out what the account brings; it says when that
-# has arrived, and the next list has it.
-[ "$1" = app-server ] || exit 1
+# has arrived, and the next list has it. Started plainly in a session it holds a
+# conversation until a key is pressed, and the run writes the record of it.
+if [ "$1" != app-server ]; then
+  if [ -z "$FAKE_CODEX" ]; then
+    FAKE_CODEX=1 exec -a codex /bin/bash "$0" "$@"
+  fi
+  trap 'stty echo' EXIT
+  echo 'Fake Codex holds a conversation'
+  stty -echo
+  IFS= read -rsn1 _
+  exit
+fi
 changed=
 while IFS= read -r line; do
   id=$(printf '%s' "$line" | sed -nE 's/^\{"id":([0-9]+).*/\1/p')

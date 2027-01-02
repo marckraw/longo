@@ -73,6 +73,8 @@ export interface SessionEvents {
   onSave: (session: RestorableSession) => void;
   /** A session ended for good. Not called for the sessions the app ends as it quits. */
   onEnd: (id: SessionId) => void;
+  /** It became known, or changed, which conversation a Codex holds. That takes a while after it began. */
+  onCodexConversation: () => void;
 }
 
 export interface SessionManager {
@@ -387,10 +389,14 @@ export function createSessionManager(
       return startedAt === undefined ? [] : [{ key: session.info.id, folder, startedAt, named }];
     });
     const earliest = Math.min(...running.map((codex) => codex.startedAt));
+    const before = codexHeld;
     codexHeld = codexConversations(
       running,
       running.length === 0 ? [] : await readCodexThreads(earliest),
     );
+    if ([...codexHeld].some(([id, conversation]) => (before.get(id) ?? null) !== conversation)) {
+      events.onCodexConversation();
+    }
   };
 
   /** What a session has in the foreground, as it would be typed again after a restart. */
@@ -557,7 +563,8 @@ export function createSessionManager(
   return {
     list: () => [...sessions.values()].map((session) => session.info),
 
-    conversation: (id) => sessions.get(id)?.conversation ?? null,
+    // What a Codex holds is worked out apart from what Claude Code says it does.
+    conversation: (id) => sessions.get(id)?.conversation ?? codexHeld.get(id) ?? null,
 
     create: (groupId, size, besideId) => {
       const beside = besideId === null ? undefined : sessions.get(besideId)?.info.cwd;

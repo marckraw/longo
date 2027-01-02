@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Server, Skill, ToolkitAgent, ToolkitLook } from '@shared/toolkit.ts';
 import { emptyRecord } from './claude-record.ts';
 import type { ClaudeRecord } from './claude-record.ts';
+import { emptyCodexRecord } from './codex-record.ts';
+import type { CodexRecord } from './codex-record.ts';
 import { openKeptToolkits } from './kept-toolkits.ts';
 import { createToolkits } from './toolkits.ts';
 import type { Toolkits } from './toolkits.ts';
@@ -50,6 +52,7 @@ async function makeMac(keptFile = join(mkdtempSync(join(tmpdir(), 'longo-kit-'))
     lookTakes: 0,
     skills: [skill('deploy')],
     record: null as ClaudeRecord | null,
+    codexRecord: null as CodexRecord | null,
     asked: [] as Array<string>,
     /** How many agents are being asked at this moment, and the most there ever were */
     busy: 0,
@@ -71,6 +74,7 @@ async function makeMac(keptFile = join(mkdtempSync(join(tmpdir(), 'longo-kit-'))
   const toolkits = createToolkits({
     kept,
     records: { read: () => Promise.resolve(mac.record) },
+    codexRecords: { read: () => Promise.resolve(mac.codexRecord) },
     now: () => mac.now,
     program: (agent) => Promise.resolve(mac.installed ? `/bin/${agent}` : null),
     forgetEnvironment: () => undefined,
@@ -298,5 +302,68 @@ describe("a conversation's own record", () => {
     const shown = await settle(toolkits, LOOK, 'c1');
     expect(shown.change?.gone.map(({ name }) => name)).toEqual(['deploy']);
     expect(shown.change?.added.map(({ name }) => name)).toEqual(['release']);
+  });
+});
+
+const codex = (conversation: string | null = 'x1') => ({
+  ...claude(conversation),
+  agent: 'codex' as ToolkitAgent,
+});
+
+const codexRecordOf = (givenAt: number, ...names: Array<string>): CodexRecord => ({
+  ...emptyCodexRecord(),
+  givenAt,
+  skills: new Set(names),
+});
+
+const settled = async (toolkits: Toolkits, conversation: string | null = 'x1') => {
+  let shown = await toolkits.session(codex(conversation), LOOK);
+  while (shown.toolkit.asking) {
+    await wait(1);
+    shown = await toolkits.session(codex(conversation), KEPT);
+  }
+  return shown;
+};
+describe("a Codex conversation's own record", () => {
+  it('is what is shown, and says what a new conversation would get instead', async () => {
+    const { mac, toolkits } = await makeMac();
+    mac.codexRecord = codexRecordOf(1, 'deploy', 'older');
+    const shown = await settled(toolkits);
+    expect(shown.givenAt).toBe(1);
+    expect(shown.toolkit.skills?.map(({ name }) => name)).toEqual(['deploy', 'older']);
+    expect(shown.change).toMatchObject({ newCount: 1, gone: [{ name: 'older' }], added: [] });
+  });
+
+  it('is not compared with an answer that was already there when it was given', async () => {
+    const { mac, toolkits } = await makeMac();
+    // Codex's first turn can begin before your account has brought its skills.
+    mac.skills = [skill('deploy'), skill('from-your-account')];
+    mac.codexRecord = codexRecordOf(mac.now + 5, 'deploy');
+    const shown = await settled(toolkits);
+    expect(shown.toolkit.skills).toHaveLength(1);
+    expect(shown.change).toBeNull();
+  });
+
+  it('is not compared with an answer that is not whole', async () => {
+    const { mac, toolkits } = await makeMac();
+    mac.partial = true;
+    mac.codexRecord = codexRecordOf(1, 'deploy', 'from-your-account');
+    expect((await settled(toolkits)).change).toBeNull();
+  });
+
+  it('leaves the answer standing when there is none, or the conversation is not known', async () => {
+    const { mac, toolkits } = await makeMac();
+    expect(await settled(toolkits)).toMatchObject({ givenAt: null, change: null });
+    mac.codexRecord = codexRecordOf(1, 'older');
+    const shown = await settled(toolkits, null);
+    expect(shown.givenAt).toBeNull();
+    expect(shown.toolkit.skills?.map(({ name }) => name)).toEqual(['deploy']);
+  });
+
+  it('teaches longo nothing about Claude', async () => {
+    const { mac, toolkits, kept } = await makeMac();
+    mac.codexRecord = codexRecordOf(mac.now + 5, 'deploy', 'other');
+    await settled(toolkits);
+    expect(kept.extra()).toBeNull();
   });
 });

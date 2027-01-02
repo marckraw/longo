@@ -10,6 +10,7 @@ import { AGENT_COMMANDS, toolkitAgentOf } from '@shared/toolkit.ts';
 import { toolkitAgentSchema, toolkitLookSchema } from '@shared/toolkit-schemas.ts';
 import type { SessionId } from '@shared/types.ts';
 import { log } from '../logger.ts';
+import { codexHome } from '../sessions/codex-conversations.ts';
 import {
   askAntigravityServers,
   askAntigravitySkills,
@@ -21,6 +22,7 @@ import {
 } from './ask-agents.ts';
 import type { AskParts } from './ask-agents.ts';
 import { createRecordReader } from './claude-record.ts';
+import { createCodexRecordReader } from './codex-record.ts';
 import { fingerprintOf } from './fingerprint.ts';
 import { openKeptToolkits } from './kept-toolkits.ts';
 import { endAllAsking } from './run.ts';
@@ -95,6 +97,10 @@ export async function startToolkits(parts: StartParts): Promise<{ stop: () => vo
       log.warn('Could not keep what the agents answered', error),
     ),
     records: createRecordReader(places.claudeFolder),
+    codexRecords: createCodexRecordReader(
+      standIns === undefined ? codexHome(process.env, home) : join(home, '.codex'),
+      (why) => log.warn(`What a Codex conversation was given is not known: ${why}`),
+    ),
     now: () => Date.now(),
     program: async (agent) => findProgram(AGENT_COMMANDS[agent], await env()),
     forgetEnvironment: () => {
