@@ -243,6 +243,25 @@ export function createToolkits(parts: ToolkitsParts): Toolkits {
     return Object.fromEntries(others);
   };
 
+  /** Finds out which agents have to be asked about a folder, and asks those. */
+  const lookAtAll = async (folder: string, how: ToolkitLook): Promise<void> => {
+    if (how.look === 'force') {
+      parts.forgetEnvironment();
+    }
+    // The skills of every agent first: they are quick, and the servers are not.
+    for (const agent of TOOLKIT_AGENTS) {
+      await look(agent, folder, { ...how, servers: false });
+    }
+    if (how.servers) {
+      for (const agent of TOOLKIT_AGENTS) {
+        await look(agent, folder, { look: how.look, servers: true });
+      }
+    }
+  };
+  // An answer can come while the other agents are still being looked at. What is
+  // known then waits for that, or it would pass for an answer from all of them.
+  let looked: Promise<unknown> = Promise.resolve();
+
   return {
     session: async (session, how) => {
       const { agent, folder, conversation } = session;
@@ -317,17 +336,12 @@ export function createToolkits(parts: ToolkitsParts): Toolkits {
     },
 
     landscape: async (folder, how) => {
-      if (how.look === 'force') {
-        parts.forgetEnvironment();
-      }
-      // The skills of every agent first: they are quick, and the servers are not.
-      for (const agent of TOOLKIT_AGENTS) {
-        await look(agent, folder, { ...how, servers: false });
-      }
-      if (how.servers) {
-        for (const agent of TOOLKIT_AGENTS) {
-          await look(agent, folder, { look: how.look, servers: true });
-        }
+      if (how.look === 'kept') {
+        await looked;
+      } else {
+        const looking = lookAtAll(folder, how);
+        looked = Promise.allSettled([looked, looking]);
+        await looking;
       }
       return { folder, agents: TOOLKIT_AGENTS.map((agent) => view(agent, folder)) };
     },

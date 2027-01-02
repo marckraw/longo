@@ -46,6 +46,8 @@ async function makeMac(keptFile = join(mkdtempSync(join(tmpdir(), 'longo-kit-'))
     trusted: true,
     fails: false,
     partial: false,
+    /** How long it takes to find out whether an agent has to be asked, in ms */
+    lookTakes: 0,
     skills: [skill('deploy')],
     record: null as ClaudeRecord | null,
     asked: [] as Array<string>,
@@ -73,7 +75,12 @@ async function makeMac(keptFile = join(mkdtempSync(join(tmpdir(), 'longo-kit-'))
     program: (agent) => Promise.resolve(mac.installed ? `/bin/${agent}` : null),
     forgetEnvironment: () => undefined,
     trusted: () => Promise.resolve(mac.trusted),
-    fingerprint: (agent, _program, folder) => Promise.resolve(`${agent} ${folder} ${mac.settings}`),
+    fingerprint: async (agent, _program, folder) => {
+      if (mac.lookTakes > 0) {
+        await wait(mac.lookTakes);
+      }
+      return `${agent} ${folder} ${mac.settings}`;
+    },
     askSkills: (agent) =>
       answering(`${agent} skills`, () => ({
         skills: mac.skills,
@@ -173,6 +180,20 @@ describe('when an agent is asked', () => {
     const shown = await next.toolkits.session(claude(), LOOK);
     expect(shown.toolkit.skills?.map(({ name }) => name)).toEqual(['deploy']);
     expect(next.mac.asked).toEqual([]);
+  });
+});
+
+describe('the landscape while it is being looked at', () => {
+  it('does not pass for asked before every agent has been', async () => {
+    const { mac, toolkits } = await makeMac();
+    await settle(toolkits);
+    // Claude has answered. Whether the others have to be asked is still being found out.
+    mac.lookTakes = 10;
+    const looking = toolkits.landscape(FOLDER, LOOK);
+    const meanwhile = await toolkits.landscape(FOLDER, KEPT);
+    const waiting = meanwhile.agents.filter((agent) => agent.asking || agent.askedAt !== null);
+    expect(waiting.map(({ agent }) => agent)).toEqual(['claude', 'codex', 'antigravity']);
+    await looking;
   });
 });
 
