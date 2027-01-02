@@ -12,7 +12,7 @@ import {
   shell,
 } from 'electron';
 import { channels } from '@shared/ipc.ts';
-import { AWAY_GAP_MS, isOver } from '@shared/focus.ts';
+import { AWAY_GAP_MS, isOver, menuBarFocus } from '@shared/focus.ts';
 import type { AppCommand, RestoredSessions, SessionScreen, Settings } from '@shared/ipc.ts';
 import { sessionScreensSchema } from '@shared/schemas.ts';
 import { restoreAction, restorePlan } from '@shared/session-restore.ts';
@@ -50,6 +50,7 @@ import {
   saveSettings,
   saveWindowBounds,
 } from './db/settings-repo.ts';
+import { createFocusMenuBar } from './focus-menu-bar.ts';
 import { createFocusNotices } from './focus-notices.ts';
 import { createFocusStore } from './focus-store.ts';
 import { createGroupsStore } from './groups-store.ts';
@@ -291,20 +292,29 @@ async function start(): Promise<void> {
       window.focus();
     }
   };
-  const focusNotices = createFocusNotices({
-    answer: () => {
-      bringForward();
-      send(channels.command, { type: 'focus' } satisfies AppCommand);
-    },
+  /** Brings the window to the front and asks what is next. */
+  const askWhatIsNext = (): void => {
+    bringForward();
+    send(channels.command, { type: 'focus' } satisfies AppCommand);
+  };
+  const focusNotices = createFocusNotices({ answer: askWhatIsNext, quiet: qaEnabled });
+  const menuBar = createFocusMenuBar({
+    // While the focus runs there is nothing to ask: its row is at the top of the sidebar.
+    onClick: (over) => (over ? askWhatIsNext() : bringForward()),
     quiet: qaEnabled,
   });
+  const showInMenuBar = (): void =>
+    menuBar.show(quitting ? null : menuBarFocus(focus.state().current, Date.now()));
   const focusParts = {
     store: focus,
     notices: focusNotices.shown,
     clickNotice: focusNotices.click,
+    inMenuBar: menuBar.title,
+    clickInMenuBar: menuBar.click,
   };
 
-  const announce = (): void =>
+  const announce = (): void => {
+    showInMenuBar();
     send(
       channels.stateChanged,
       currentState({
@@ -315,6 +325,7 @@ async function start(): Promise<void> {
         focus: focusParts,
       }),
     );
+  };
   // Open sessions are kept as they change, so they come back after a restart,
   // a crash included. A failed write costs only that: the session carries on.
   const sessions = createSessionManager(
@@ -376,6 +387,7 @@ async function start(): Promise<void> {
     ending ??= (async () => {
       quitting = true;
       clearInterval(focusTimer);
+      showInMenuBar();
       await takeLastSteps([
         { name: 'note the time', take: () => saveFocusSeenAt(database.db, Date.now()) },
         { name: 'stop asking the agents', take: () => toolkits.stop() },
@@ -421,6 +433,7 @@ async function start(): Promise<void> {
   let savedSeenAt = 0;
   const watchFocus = async (): Promise<void> => {
     const now = Date.now();
+    showInMenuBar();
     if (now - savedSeenAt >= SEEN_SAVE_MS) {
       savedSeenAt = now;
       await saveFocusSeenAt(database.db, now);

@@ -68,6 +68,10 @@ export interface IpcParts {
     notices: () => FocusNotices;
     /** Does what clicking such a notification does */
     clickNotice: () => void;
+    /** What the menu bar says about the focus, for QA runs */
+    inMenuBar: () => string | null;
+    /** Does what clicking it there does */
+    clickInMenuBar: () => void;
   };
   settings: SettingsStore;
   restore: {
@@ -309,6 +313,12 @@ export function registerIpc(parts: IpcParts): void {
   ipcMain.handle(channels.qaClickFocusNotice, () => {
     if (parts.qa.enabled) {
       parts.focus.clickNotice();
+    }
+  });
+  ipcMain.handle(channels.qaFocusInMenuBar, () => parts.focus.inMenuBar());
+  ipcMain.handle(channels.qaClickFocusInMenuBar, () => {
+    if (parts.qa.enabled) {
+      parts.focus.clickInMenuBar();
     }
   });
 

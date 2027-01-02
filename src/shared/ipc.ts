@@ -190,6 +190,10 @@ export interface AppApi {
     focusNotices: () => Promise<FocusNotices>;
     /** Does what clicking such a notification does */
     clickFocusNotice: () => Promise<void>;
+    /** What the menu bar says about the focus, or null when it says nothing */
+    focusInMenuBar: () => Promise<string | null>;
+    /** Does what clicking the focus in the menu bar does */
+    clickFocusInMenuBar: () => Promise<void>;
   };
 }
 
@@ -247,6 +251,8 @@ export const channels = {
   qaAgeSessions: 'qa:age-sessions',
   qaFocusNotices: 'qa:focus-notices',
   qaClickFocusNotice: 'qa:click-focus-notice',
+  qaFocusInMenuBar: 'qa:focus-in-menu-bar',
+  qaClickFocusInMenuBar: 'qa:click-focus-in-menu-bar',
   updateInstall: 'update:install',
   command: 'app:command',
 } as const;

@@ -284,6 +284,34 @@ test('when the time runs out the focus keeps counting, and you say what happened
   }
 });
 
+test('the menu bar says the focus while it runs, and a click there comes back to it', async () => {
+  const { app, page } = await launch();
+  const inMenuBar = () => page.evaluate(() => window.api.qaTools.focusInMenuBar());
+  const clickThere = () => page.evaluate(() => window.api.qaTools.clickFocusInMenuBar());
+  try {
+    expect(await inMenuBar()).toBeNull();
+    await startFocus(page, 'Review the migration plan #backpack');
+    await expect.poll(inMenuBar).toBe('Review the migration pl… · 45 min');
+
+    // While it runs, a click only brings the window forward: there is nothing to ask.
+    await clickThere();
+    await later(page, 27);
+    await expect.poll(inMenuBar).toBe('Review the migration pl… · 18 min');
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    // Over its time it counts up, and a click asks what is next.
+    await page.keyboard.press('Shift');
+    await later(page, 20);
+    await expect.poll(inMenuBar).toBe('Review the migration pl… · 2 min over');
+    await clickThere();
+    await expect(page.getByRole('dialog')).toContainText('Time is up. What now?');
+    // That ended it, so the menu bar has nothing to say.
+    await expect.poll(inMenuBar).toBeNull();
+  } finally {
+    await app.close();
+  }
+});
+
 test('with no focus for a while the app asks, unless told not to', async () => {
   const asking = await launch();
   try {

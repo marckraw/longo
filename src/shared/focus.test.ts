@@ -9,6 +9,7 @@ import {
   endsAt,
   focusClock,
   focusStrip,
+  menuBarFocus,
   freshLinks,
   isOver,
   isPresent,
@@ -195,6 +196,39 @@ describe('the row at the top of the sidebar', () => {
       detail: 'Time is up',
       time: '5 min over',
     });
+  });
+});
+
+const titleOf = (name: string) => menuBarFocus(focus({ name }), START)?.title;
+
+describe('the focus in the menu bar', () => {
+  it('says the name and the time left, and has the whole name to show', () => {
+    expect(menuBarFocus(focus(), START + 27 * MIN)).toEqual({
+      title: `${focus().name} · 18 min`,
+      name: focus().name,
+      over: false,
+      left: 18 / 45,
+    });
+  });
+
+  it('says nothing with no focus', () => {
+    expect(menuBarFocus(null, START)).toBeNull();
+  });
+
+  it('counts up once the time is over', () => {
+    expect(menuBarFocus(focus(), START + 60 * MIN)).toMatchObject({
+      title: `${focus().name} · 15 min over`,
+      over: true,
+      left: 0,
+    });
+  });
+
+  it('cuts a name that is longer than 24 letters', () => {
+    expect(titleOf('Review the migration plan')).toBe('Review the migration pl… · 45 min');
+    expect(titleOf('Review the migration pla')).toBe('Review the migration pla · 45 min');
+    // No space is left hanging, and a letter made of two halves is never cut in two.
+    expect(titleOf('Write the release notes today')).toBe('Write the release notes… · 45 min');
+    expect(titleOf('🚀'.repeat(30))).toBe(`${'🚀'.repeat(23)}… · 45 min`);
   });
 });
 

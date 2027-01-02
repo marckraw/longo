@@ -224,6 +224,37 @@ export function focusStrip(
   };
 }
 
+/** What the menu bar says while a focus runs. */
+export interface MenuBarFocus {
+  /** The name, cut short if it is long, and the time */
+  title: string;
+  /** The whole name, shown when the pointer rests on it */
+  name: string;
+  over: boolean;
+  /** The part of the focus's time that is left, 0 to 1 */
+  left: number;
+}
+
+/** The longest name the menu bar shows: there is little room beside a notch. */
+const MENU_BAR_NAME_MAX = 24;
+
+/** The focus as the menu bar says it, or null with none running: then it says nothing. */
+export function menuBarFocus(current: Focus | null, now: number): MenuBarFocus | null {
+  if (current === null) {
+    return null;
+  }
+  const { state, time, left } = focusStrip(current, null, now, now);
+  const letters = Array.from(new Intl.Segmenter().segment(current.name), (part) => part.segment);
+  const short =
+    letters.length <= MENU_BAR_NAME_MAX
+      ? current.name
+      : `${letters
+          .slice(0, MENU_BAR_NAME_MAX - 1)
+          .join('')
+          .trimEnd()}…`;
+  return { title: `${short} · ${time}`, name: current.name, over: state === 'over', left };
+}
+
 export interface AskInputs {
   now: number;
   current: Focus | null;
