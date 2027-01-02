@@ -332,11 +332,21 @@ list is open, at most every ten minutes, because that connects to them. The refr
 asks whatever the fingerprint says. Some changes need it, such as a connector you switched
 off on claude.ai.
 
-**What a conversation was really given** is read from Claude Code's own record of it, and
-that is shown over the answer. It also teaches longo what the answer leaves out: a
-conversation in a terminal gets a few more skills than `/context` lists from a program.
-Until longo has seen one begin, it says so, and does not call a skill gone that the answer
-may only have left out. Codex's and Antigravity's records are not read yet.
+**What a conversation was really given** is read from Claude Code's and Codex's own
+records of it, and that is shown over the answer. Antigravity's are not read yet.
+
+- Claude Code's record also teaches longo what the answer leaves out: a conversation in a
+  terminal gets a few more skills than `/context` lists from a program. Until longo has
+  seen one begin, it says so, and does not call a skill gone that the answer may only have
+  left out.
+- Codex writes down what it has told the model in lines called `world_state`: once whole,
+  then only what changed, and whole again after compacting. Nothing else in its record is
+  read, because a message can quote a list. It names a conversation's servers but not how
+  many tools each has. Which conversation a Codex holds is worked out as for
+  [restoring sessions](#restoring-sessions), a few seconds after your first message. Where
+  that cannot be told, or the record reads differently from how longo knows it, the list is
+  what Codex answers. With a very long list Codex may leave skills out without saying so,
+  and then longo calls none of them new.
 
 **What it will not do.** It does not ask Claude in a folder you have not trusted. It does
 not start a server a repository sets up and you have not approved; asked plainly, Claude
@@ -506,8 +516,8 @@ sessions themselves come back. An update you ignore is installed the next time y
 
 Each of these is a [GitHub issue](https://github.com/marckraw/longo/issues).
 
-- The records of Codex and Antigravity conversations. Their toolkits are what the agent
-  answers, not what a running conversation was given. (#18)
+- The records of Antigravity conversations. Its toolkit is what the agent answers, not
+  what a running conversation was given. (#18)
 - A third step in a split's layout: a pane of a column split sideways again. (#19)
 - Resuming any agent but Claude Code and Codex. (#21)
 - An exact record of what was typed, for the command a restored session is offered. It

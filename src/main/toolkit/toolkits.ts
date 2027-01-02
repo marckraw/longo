@@ -19,14 +19,20 @@ import type {
   ToolkitProblem,
 } from '@shared/toolkit.ts';
 import { bareName, compareToolkits, TOOLKIT_AGENTS } from '@shared/toolkit.ts';
-import type { RecordReader } from './claude-record.ts';
 import type { SkillsAnswer } from './ask-agents.ts';
+import type { ClaudeRecord } from './claude-record.ts';
+import type { CodexRecord } from './codex-record.ts';
+import { codexChange, codexGivenServers, codexGivenSkills } from './given-codex.ts';
 import { givenServers, givenSkills } from './given.ts';
 import type { KeptToolkits } from './kept-toolkits.ts';
+import type { RecordReader } from './record-reader.ts';
 
 export interface ToolkitsParts {
   kept: KeptToolkits;
-  records: RecordReader;
+  /** What Claude Code's conversations were given */
+  records: RecordReader<ClaudeRecord>;
+  /** What Codex's were */
+  codexRecords: RecordReader<CodexRecord>;
   now: () => number;
   /** The agent's program, or null if it is not on this Mac */
   program: (agent: ToolkitAgent) => Promise<string | null>;
@@ -262,6 +268,47 @@ export function createToolkits(parts: ToolkitsParts): Toolkits {
   // known then waits for that, or it would pass for an answer from all of them.
   let looked: Promise<unknown> = Promise.resolve();
 
+  /** A record, or null if it says nothing or cannot be read. Then the agent's answer is shown. */
+  const recordOf = <Told>(reader: RecordReader<Told>, conversation: string): Promise<Told | null> =>
+    reader.read(conversation).catch((error: unknown) => {
+      parts.warn('Could not read what a conversation was given', error);
+      return null;
+    });
+
+  /** What a Codex conversation was given, over what Codex answers. */
+  const withCodexRecord = async (
+    shown: SessionToolkit,
+    conversation: string,
+  ): Promise<SessionToolkit> => {
+    const { toolkit } = shown;
+    const { agent, folder } = toolkit;
+    const record = await recordOf(parts.codexRecords, conversation);
+    if (!record || record.givenAt === null) {
+      return shown;
+    }
+    const answer = kept.answer(agent, folder);
+    const given = codexGivenSkills(record, answer);
+    const onlyYou = (answer?.skills ?? []).filter((skill) => skill.onlyYou);
+    // An answer that is out of date or not whole is nothing to compare with.
+    // One that already held when the conversation was given its skills still
+    // does: what the two differ in then is not something that changed.
+    const comparable =
+      answer !== null &&
+      !answer.partial &&
+      fingerprints.get(`${agent} ${folder}`) === answer.fingerprint &&
+      record.givenAt < answer.since;
+    return {
+      ...shown,
+      givenAt: record.givenAt,
+      toolkit: {
+        ...toolkit,
+        skills: [...given, ...onlyYou.filter((skill) => !record.skills.has(skill.name))],
+        servers: codexGivenServers(record, answer),
+      },
+      change: comparable ? codexChange(record, given, answer) : null,
+    };
+  };
+
   return {
     session: async (session, how) => {
       const { agent, folder, conversation } = session;
@@ -277,14 +324,14 @@ export function createToolkits(parts: ToolkitsParts): Toolkits {
         change: null,
         others: othersIn(agent, folder),
       };
-      // Only Claude Code's record is read for now.
+      if (agent === 'codex' && conversation !== null) {
+        return withCodexRecord(shown, conversation);
+      }
+      // Antigravity's record is not read yet.
       if (agent !== 'claude' || conversation === null) {
         return shown;
       }
-      const record = await records.read(conversation).catch((error: unknown) => {
-        parts.warn('Could not read what a conversation was given', error);
-        return null;
-      });
+      const record = await recordOf(records, conversation);
       if (!record || record.givenAt === null) {
         return shown;
       }

@@ -99,7 +99,7 @@ export function configuredServers(toml: string): Set<string> {
 }
 
 /** The apps of your ChatGPT account, which Codex gets through one server. */
-const ACCOUNT_SERVER = 'codex_apps';
+export const ACCOUNT_SERVER = 'codex_apps';
 const STARTUP_FAILED = 'MCP startup failed: ';
 
 export function codexServers(

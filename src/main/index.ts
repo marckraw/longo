@@ -331,6 +331,7 @@ async function start(): Promise<void> {
           log.warn('Could not forget a session that ended', error),
         );
       },
+      onCodexConversation: () => send(toolkitChannels.changed),
     },
     { sparesStubborn: spareShells },
   );
